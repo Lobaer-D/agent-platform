@@ -112,7 +112,7 @@ export function AgentsPage() {
       if (user) {
         setConfiguring({
           owner_id: user.id,
-          agent_id: data.id,
+          agent_id: data.agent_id,
           name: values.name,
         });
         message.success('智能体已创建，请继续完成模型、MCP、技能等配置');
