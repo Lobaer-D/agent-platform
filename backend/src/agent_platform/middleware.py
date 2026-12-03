@@ -1,0 +1,229 @@
+import asyncio
+from typing import Any
+
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from .audit import write_audit
+from .auth import decode_access_token
+from .models import User
+
+PUBLIC_PATHS = (
+    "/health",
+    "/api/auth/login",
+    "/docs",
+    "/redoc",
+    "/openapi.json",
+)
+API_PREFIXES = (
+    "/api",
+    "/agent",
+    "/sessions",
+    "/chat",
+    "/credential",
+    "/model",
+    "/embedding-model",
+    "/tts-model",
+    "/asr-model",
+    "/mcp",
+    "/skill",
+    "/workspace",
+    "/hub",
+    "/schedule",
+    "/sop",
+)
+ADMIN_WRITE_PREFIXES = (
+    "/agent",
+    "/credential",
+    "/model",
+    "/embedding-model",
+    "/tts-model",
+    "/asr-model",
+    "/mcp",
+    "/skill",
+)
+WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _match(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix + "/")
+
+
+def _is_public(path: str, method: str) -> bool:
+    if path in PUBLIC_PATHS:
+        return True
+    # SPA static assets and client-side routes: non-API GET/HEAD is public.
+    return method in ("GET", "HEAD") and not any(
+        _match(path, prefix) for prefix in API_PREFIXES
+    )
+
+
+def _extract_token(scope: dict) -> str | None:
+    headers = dict(scope.get("headers") or [])
+    raw = headers.get(b"authorization")
+    if raw:
+        value = raw.decode("latin-1")
+        if value.lower().startswith("bearer "):
+            return value[7:].strip()
+    query = scope.get("query_string", b"").decode("latin-1")
+    for part in query.split("&"):
+        if part.startswith("token="):
+            return part[6:]
+    return None
+
+
+class AuthMiddleware:
+    def __init__(
+        self,
+        app: Any,
+        settings: Any,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        self.app = app
+        self.settings = settings
+        self.session_factory = session_factory
+        self._cache: dict[str, tuple[float, dict | None]] = {}
+
+    async def _load_user(self, user_id: str) -> dict | None:
+        now = asyncio.get_running_loop().time()
+        cached = self._cache.get(user_id)
+        if cached and cached[0] > now:
+            return cached[1]
+        async with self.session_factory() as session:
+            user = await session.scalar(select(User).where(User.id == user_id))
+        value = (
+            None
+            if user is None
+            else {
+                "id": user.id,
+                "username": user.username,
+                "display_name": user.display_name,
+                "role": user.role,
+                "status": user.status,
+            }
+        )
+        self._cache[user_id] = (now + 60.0, value)
+        return value
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+
+        method = scope.get("method", "GET")
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (
+            method == "OPTIONS" or _is_public(path, method)
+        ):
+            if path == "/health":
+                # AgentScope's health route declares get_current_user_id as
+                # a dependency; keep it public but satisfy the dependency.
+                scope["headers"] = [
+                    (key, value)
+                    for key, value in scope.get("headers", [])
+                    if key.lower() != b"x-user-id"
+                ] + [(b"x-user-id", b"health")]
+            return await self.app(scope, receive, send)
+
+        token = _extract_token(scope)
+        payload = decode_access_token(token, self.settings) if token else None
+        if payload is None:
+            return await self._deny(scope, receive, send, 401, "Not authenticated.")
+
+        user = await self._load_user(str(payload.get("sub", "")))
+        if user is None or user["status"] != "active":
+            return await self._deny(scope, receive, send, 401, "Not authenticated.")
+
+        if (
+            method in WRITE_METHODS
+            and any(_match(path, prefix) for prefix in ADMIN_WRITE_PREFIXES)
+            and user["role"] != "admin"
+        ):
+            return await self._deny(scope, receive, send, 403, "Admin only.")
+
+        scope.setdefault("state", {})["user"] = user
+        headers = [
+            (key, value)
+            for key, value in scope.get("headers", [])
+            if key.lower() != b"x-user-id"
+        ]
+        headers.append((b"x-user-id", user["id"].encode("utf-8")))
+        scope["headers"] = headers
+        return await self.app(scope, receive, send)
+
+    async def _deny(self, scope, receive, send, status_code: int, detail: str):
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 4401})
+            return
+        response = JSONResponse(
+            status_code=status_code,
+            content={"detail": detail},
+        )
+        await response(scope, receive, send)
+
+
+class AuditMiddleware:
+    def __init__(
+        self,
+        app: Any,
+        session_factory: async_sessionmaker[AsyncSession],
+    ) -> None:
+        self.app = app
+        self.session_factory = session_factory
+
+    def _action(self, method: str, path: str) -> str | None:
+        if method == "POST" and path in ("/chat/", "/chat"):
+            return "chat.submit"
+        if method not in WRITE_METHODS:
+            return None
+        table = (
+            "agent"
+            if _match(path, "/agent")
+            else "credential"
+            if _match(path, "/credential")
+            else "model"
+            if _match(path, "/model")
+            else None
+        )
+        if table is None:
+            return None
+        verb = {
+            "POST": "create",
+            "PUT": "update",
+            "PATCH": "update",
+            "DELETE": "delete",
+        }[method]
+        return f"{table}.{verb}"
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        method = scope.get("method", "GET")
+        path = scope.get("path", "")
+        action = self._action(method, path)
+        if action is None:
+            return await self.app(scope, receive, send)
+
+        user = (scope.get("state") or {}).get("user") or {}
+
+        async def send_wrapper(message):
+            if (
+                message["type"] == "http.response.start"
+                and 200 <= message["status"] < 300
+            ):
+                asyncio.create_task(
+                    write_audit(
+                        self.session_factory,
+                        user_id=user.get("id"),
+                        username=user.get("username", ""),
+                        action=action,
+                        resource_type=(
+                            action.split(".")[0] if "." in action else None
+                        ),
+                        ip=scope.get("client", (None, None))[0],
+                    )
+                )
+            await send(message)
+
+        return await self.app(scope, receive, send_wrapper)
