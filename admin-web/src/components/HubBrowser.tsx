@@ -232,7 +232,7 @@ export function HubBrowser({
     }
   };
 
-  const title = isMcp ? '从 MCP 源安装' : '从 ClawHub 安装技能';
+  const title = isMcp ? '从 MCP 源安装' : '从社区安装技能';
 
   return (
     <>

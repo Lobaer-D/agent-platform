@@ -768,7 +768,7 @@ export function AgentConfigDrawer({
                       <Button icon={<UploadOutlined />}>上传技能压缩包</Button>
                     </Upload>
                     <Button onClick={() => setHubBrowser('skill')}>
-                      从 ClawHub 安装
+                      从社区安装
                     </Button>
                   </Space>
                   <Table

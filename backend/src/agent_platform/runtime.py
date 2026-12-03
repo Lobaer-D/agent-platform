@@ -18,7 +18,7 @@ from agentscope.rag import ApproxTokenChunker, QdrantStore
 from .access_policy import EnterpriseAccessPolicy
 from .config import Settings
 from .db import create_platform_engine, create_session_factory
-from .hubs import DirectClawSkillHub, DirectGitHubMCPHub
+from .hubs import DirectClawSkillHub, DirectGitHubMCPHub, SkillHubCNHub
 from .middleware import AuditMiddleware, AuthMiddleware
 from .routers.admin_agents import router as admin_agents_router
 from .routers.admin_stats import router as admin_stats_router
@@ -75,7 +75,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
         ),
         knowledge_chunkers=[ApproxTokenChunker],
         mcp_hubs=[DirectGitHubMCPHub()],
-        skill_hubs=[DirectClawSkillHub()],
+        skill_hubs=[DirectClawSkillHub(), SkillHubCNHub()],
         resource_access_policy=EnterpriseAccessPolicy(session_factory),
         extra_middlewares=[
             Middleware(
