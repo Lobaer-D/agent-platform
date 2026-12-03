@@ -53,8 +53,9 @@ export default defineConfig({
 		proxy: Object.fromEntries(
 			[
 				'/api', '/agent', '/sessions', '/chat', '/credential', '/model',
-				'/embedding-model', '/tts-model', '/asr-model', '/mcp', '/skill',
-				'/workspace', '/health', '/hub', '/schedule', '/sop',
+				'/embedding-model', '/tts-model', '/asr-model', '/asr', '/realtime',
+				'/mcp', '/skill', '/workspace', '/health', '/hub', '/schedule',
+				'/sop', '/knowledge_bases', '/voice-profile',
 			].map((prefix) => [
 				prefix,
 				{
