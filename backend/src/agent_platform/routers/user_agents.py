@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentscope.app.storage import SessionConfig, SessionNaming
 from agentscope.mcp import MCPClient
+from agentscope.permission import PermissionContext, PermissionMode
+from agentscope.state import AgentState
 
 from ..auth import get_current_user
 from ..db import get_session
@@ -271,6 +273,12 @@ async def create_agent_session(
         user["id"],
         agent_id,
         config,
+        state=AgentState(
+            session_id=session_id,
+            permission_context=PermissionContext(
+                mode=PermissionMode(preset.permission_mode),
+            ),
+        ),
         session_id=session_id,
     )
     warnings = await _apply_workspace(

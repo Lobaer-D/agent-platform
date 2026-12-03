@@ -27,6 +27,8 @@ API_PREFIXES = (
     "/embedding-model",
     "/tts-model",
     "/asr-model",
+    "/asr",
+    "/realtime",
     "/mcp",
     "/skill",
     "/workspace",

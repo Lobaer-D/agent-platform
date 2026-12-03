@@ -81,7 +81,10 @@ async def test_platform_session_uses_admin_preset(client, app):
     saved = await client.put(
         f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
         headers=auth(token),
-        json={"chat_model_config": _chat_model(credential_id)},
+        json={
+            "chat_model_config": _chat_model(credential_id),
+            "permission_mode": "explore",
+        },
     )
     assert saved.status_code == 200, saved.text
 
@@ -104,6 +107,14 @@ async def test_platform_session_uses_admin_preset(client, app):
     )
     assert session.status_code == 201, session.text
     session_id = session.json()["session_id"]
+
+    stored = await app.state.storage.get_session(
+        user_id,
+        agent_id,
+        session_id,
+    )
+    assert stored is not None
+    assert stored.state.permission_context.mode.value == "explore"
 
     sessions = await client.get(
         "/sessions/",

@@ -36,6 +36,15 @@ class PresetSkill(BaseModel):
     fmt: Literal["zip", "tar", "tar.gz"] = "zip"
 
 
+PermissionModeName = Literal[
+    "default",
+    "accept_edits",
+    "explore",
+    "bypass",
+    "dont_ask",
+]
+
+
 class AgentPreset(BaseModel):
     """Everything an admin configures for one agent."""
 
@@ -45,6 +54,9 @@ class AgentPreset(BaseModel):
     asr_model_config: ASRModelConfig | None = None
     realtime_model_config: RealtimeModelConfig | None = None
     knowledge_config: SessionKnowledgeConfig | None = None
+    # Tool-permission mode applied to every session created from this
+    # preset. Users cannot change it afterwards.
+    permission_mode: PermissionModeName = "default"
     mcps: list[MCPClient] = Field(default_factory=list)
     skills: list[PresetSkill] = Field(default_factory=list)
 
