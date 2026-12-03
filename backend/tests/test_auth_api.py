@@ -45,6 +45,22 @@ async def test_missing_or_invalid_token_rejected(client):
     ).status_code == 401
 
 
+async def test_spa_deep_link_to_chat_is_public(client):
+    response = await client.get(
+        "/chat/agent-1/session-1",
+        headers={"Accept": "text/html,application/xhtml+xml"},
+    )
+    assert response.status_code != 401
+
+
+async def test_chat_api_without_html_accept_still_requires_auth(client):
+    response = await client.get(
+        "/chat/agent-1/session-1",
+        headers={"Accept": "application/json"},
+    )
+    assert response.status_code == 401
+
+
 async def test_forged_user_id_header_is_overridden(client):
     token = await login(client)
     response = await client.get(

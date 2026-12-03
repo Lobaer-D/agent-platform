@@ -33,6 +33,7 @@ API_PREFIXES = (
     "/schedule",
     "/sop",
 )
+SPA_NAVIGATION_PREFIXES = ("/chat",)
 ADMIN_WRITE_PREFIXES = (
     "/agent",
     "/credential",
@@ -56,6 +57,26 @@ def _is_public(path: str, method: str) -> bool:
     # SPA static assets and client-side routes: non-API GET/HEAD is public.
     return method in ("GET", "HEAD") and not any(
         _match(path, prefix) for prefix in API_PREFIXES
+    )
+
+
+def _accepts_html(scope: dict) -> bool:
+    headers = dict(scope.get("headers") or [])
+    accept = headers.get(b"accept", b"").decode("latin-1").lower()
+    return "text/html" in accept
+
+
+def _is_spa_navigation(scope: dict, path: str, method: str) -> bool:
+    """Deep links into the user SPA share prefixes with AgentScope APIs.
+
+    A browser navigation cannot carry the Authorization header, so serving
+    the SPA shell must not require one. API clients send JSON/protobuf
+    Accept headers and still go through token auth.
+    """
+    return (
+        method in ("GET", "HEAD")
+        and any(_match(path, prefix) for prefix in SPA_NAVIGATION_PREFIXES)
+        and _accepts_html(scope)
     )
 
 
@@ -113,7 +134,9 @@ class AuthMiddleware:
         method = scope.get("method", "GET")
         path = scope.get("path", "")
         if scope["type"] == "http" and (
-            method == "OPTIONS" or _is_public(path, method)
+            method == "OPTIONS"
+            or _is_public(path, method)
+            or _is_spa_navigation(scope, path, method)
         ):
             if path == "/health":
                 # AgentScope's health route declares get_current_user_id as

@@ -27,7 +27,9 @@ export function LoginPage() {
 			}
 			localStorage.setItem(TOKEN_KEY, data.access_token);
 			localStorage.setItem(USER_KEY, JSON.stringify(data.user));
-			window.location.reload();
+			// Reload from the root: the current URL may be a /chat deep link
+			// that collides with the backend's /chat API prefix.
+			window.location.replace('/');
 		} catch (err) {
 			setError((err as Error).message);
 		} finally {

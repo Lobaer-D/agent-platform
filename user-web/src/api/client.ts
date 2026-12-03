@@ -155,7 +155,10 @@ async function streamRequest(path: string, options: RequestOptions = {}): Promis
 	if (!res.ok) {
 		if (res.status === 401) {
 			clearSession();
-			window.location.reload();
+			// A reload at /chat/... would be proxied to the backend and render
+			// its raw 401 body; restart from the SPA root instead.
+			window.location.replace('/');
+			throw new ApiError(res.status, '登录已失效，请重新登录');
 		}
 		const { detail, code } = await extractErrorDetail(res);
 		const error = new ApiError(res.status, detail, code);

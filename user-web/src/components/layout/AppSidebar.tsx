@@ -21,7 +21,9 @@ export function AppSidebar() {
 	const logout = () => {
 		localStorage.removeItem(TOKEN_KEY);
 		localStorage.removeItem(USER_KEY);
-		window.location.reload();
+		// Leave the deep /chat route so a hard navigation cannot collide with
+		// the backend /chat API prefix after the token is gone.
+		window.location.replace('/');
 	};
 
 	return (

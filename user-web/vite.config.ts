@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'path';
 
@@ -12,6 +13,15 @@ const vadRoot = path.dirname(require.resolve('@ricky0123/vad-web'));
 const ortRoot = path.dirname(
 	createRequire(require.resolve('@ricky0123/vad-web')).resolve('onnxruntime-web'),
 );
+
+/**
+ * The SPA route /chat/... shares a prefix with the backend /chat API. A
+ * browser navigation (deep link, logout reload) must be served the SPA shell,
+ * not proxied; API calls from the app keep their JSON Accept header.
+ */
+function bypassSpaNavigation(req: IncomingMessage) {
+	if ((req.headers.accept ?? '').includes('text/html')) return '/index.html';
+}
 
 export default defineConfig({
 	plugins: [
@@ -47,7 +57,11 @@ export default defineConfig({
 				'/workspace', '/health', '/hub', '/schedule', '/sop',
 			].map((prefix) => [
 				prefix,
-				{ target: 'http://localhost:8000', changeOrigin: true },
+				{
+					target: 'http://localhost:8000',
+					changeOrigin: true,
+					bypass: bypassSpaNavigation,
+				},
 			]),
 		),
 	},
