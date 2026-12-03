@@ -8,7 +8,6 @@ import {
 	MessageSquareDashed,
 	Pencil,
 	Plus,
-	Settings2,
 	Trash2,
 	Users,
 } from 'lucide-react';
@@ -17,10 +16,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { ChatViewport } from './ChatViewport';
 import type { SessionRecord, SessionSourceKind } from '@/api';
-import { getAgentModelConfig } from '@/api/platform';
-import { AgentDialog } from '@/components/dialog/AgentDialog';
+import { createPlatformSession } from '@/api/platform';
 import { DeleteDialog } from '@/components/dialog/DeleteDialog';
-import { EditAgentDialog } from '@/components/dialog/EditAgentDialog';
 import { RenameSessionDialog } from '@/components/dialog/RenameSessionDialog';
 import { AgentSelect } from '@/components/select/AgentSelect';
 import { ChatTourController } from '@/components/tour/ChatTourController';
@@ -103,24 +100,20 @@ const ChatPageInner = () => {
 		memberId?: string;
 	}>();
 	const { t } = useTranslation();
-	const { agents, refetch: refetchAgents, remove: removeAgent } = useAgents();
+	const { agents } = useAgents();
 	const {
 		sessions,
 		refetch: refetchSessions,
-		create: createSession,
 		update: updateSession,
 		remove: removeSession,
 	} = useSessions(urlAgentId ?? null);
 
 	const { isMobile, setOpen, setOpenMobile } = useSidebar();
-	const [editOpen, setEditOpen] = useState(false);
-	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [renameOpen, setRenameOpen] = useState(false);
 	const [renameSession, setRenameSession] = useState<SessionRecord | null>(null);
 	const [deleteSessionOpen, setDeleteSessionOpen] = useState(false);
 	const [sessionToDelete, setSessionToDelete] = useState<SessionRecord | null>(null);
 
-	const selectedAgent = agents.find((a) => a.id === urlAgentId) ?? null;
 	const currentView = sessions.find((v) => v.session.id === urlSessionId) ?? null;
 	// Show a per-origin icon only when sessions actually mix sources —
 	// a uniform list needs no disambiguation.
@@ -179,36 +172,14 @@ const ChatPageInner = () => {
 	}, [urlAgentId, urlSessionId, sessions, navigate]);
 
 	/**
-	 * Create a new session under the currently selected agent and
-	 * pre-fill it with the model + fallback the currently open session
-	 * is using (so "new chat" inherits whatever the user just had
-	 * configured). Falls back to any other session under this agent
-	 * when there is no current one — keeps the model choice sticky
-	 * across "delete last → create new" instead of dropping back to
-	 * whatever ChatViewport's auto-pick happens to land on. Navigates
-	 * to the freshly created session.
+	 * Ask the platform to create a session from the admin preset. The
+	 * server owns the model, MCP, skill, knowledge and voice config;
+	 * the user only starts a conversation.
 	 */
 	const handleCreateSession = async () => {
 		if (!urlAgentId) return;
-		const seedConfig = currentView?.session.config ?? sessions[0]?.session.config;
-		const modelConfig =
-			seedConfig?.chat_model_config ?? (await getAgentModelConfig(urlAgentId));
-		const res = await createSession({
-			agent_id: urlAgentId,
-			...(modelConfig ? { chat_model_config: modelConfig } : {}),
-			...(seedConfig?.fallback_chat_model_config
-				? { fallback_chat_model_config: seedConfig.fallback_chat_model_config }
-				: {}),
-			...(seedConfig?.realtime_model_config
-				? { realtime_model_config: seedConfig.realtime_model_config }
-				: {}),
-		});
+		const res = await createPlatformSession(urlAgentId);
 		navigate(`/chat/${urlAgentId}/${res.session_id}`);
-	};
-
-	const handleAgentDeleted = async () => {
-		navigate('/chat', { replace: true });
-		await refetchAgents();
 	};
 
 	const handleDeleteSession = async (sessionId: string) => {
@@ -251,15 +222,6 @@ const ChatPageInner = () => {
 					<SidebarGroup className="px-2 py-0">
 						<SidebarGroupLabel className="justify-between">
 							{t('common.agent')}
-							<AgentDialog onCreated={refetchAgents}>
-								<Button
-									variant="ghost"
-									size="icon-xs"
-									title={t('dialog-agent-create.title')}
-								>
-									<Plus id="tour-create-agent" className="size-3.5" />
-								</Button>
-							</AgentDialog>
 						</SidebarGroupLabel>
 						<SidebarGroupContent className="flex items-center">
 							<AgentSelect
@@ -270,33 +232,6 @@ const ChatPageInner = () => {
 								variant="ghost"
 								size="default"
 							/>
-							<DropdownMenu>
-								<DropdownMenuTrigger asChild>
-									<Button
-										className="shrink-0 text-muted-foreground"
-										variant="ghost"
-										size="icon"
-										disabled={!urlAgentId || !selectedAgent?.editable}
-									>
-										<Ellipsis />
-									</Button>
-								</DropdownMenuTrigger>
-								{/* w-auto: the default pins the menu to the
-								    trigger's width, which is a 32px icon button. */}
-								<DropdownMenuContent className="w-auto">
-									<DropdownMenuItem onClick={() => setEditOpen(true)}>
-										<Settings2 />
-										{t('agent-menu.settings')}
-									</DropdownMenuItem>
-									<DropdownMenuItem
-										onClick={() => setDeleteOpen(true)}
-										variant="destructive"
-									>
-										<Trash2 />
-										{t('agent-menu.delete')}
-									</DropdownMenuItem>
-								</DropdownMenuContent>
-							</DropdownMenu>
 						</SidebarGroupContent>
 					</SidebarGroup>
 					<SidebarGroup className="mt-5 min-h-0 flex-1 px-2 py-0">
@@ -525,30 +460,6 @@ const ChatPageInner = () => {
 					onSessionsChanged={refetchSessions}
 				/>
 			</div>
-			{selectedAgent && (
-				<>
-					<EditAgentDialog
-						open={editOpen}
-						onOpenChange={setEditOpen}
-						agent={selectedAgent}
-						onUpdated={refetchAgents}
-					/>
-					<DeleteDialog
-						open={deleteOpen}
-						onOpenChange={setDeleteOpen}
-						title={t('common.deleteTitle', {
-							entity: t('dialog-agent-delete.entity'),
-							name: selectedAgent.data.name,
-						})}
-						description={t('common.deleteDescription')}
-						confirmLabel={t('dialog-agent-delete.confirm')}
-						onConfirm={async () => {
-							await removeAgent(selectedAgent.id);
-							await handleAgentDeleted();
-						}}
-					/>
-				</>
-			)}
 			<RenameSessionDialog
 				open={renameOpen}
 				onOpenChange={setRenameOpen}

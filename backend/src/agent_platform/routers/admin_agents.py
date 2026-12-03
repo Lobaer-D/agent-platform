@@ -1,4 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from agentscope.app._service import MCPRenderError, render_mcp
+from agentscope.mcp import MCPClient
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,6 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth import require_admin
 from ..db import get_session
 from ..models import AgentAssignment, AgentSettings, User
+from ..presets import (
+    AgentPreset,
+    PresetSkill,
+    archive_format,
+    load_preset,
+    validate_preset,
+    validate_skill_archive,
+)
 
 router = APIRouter(
     prefix="/api/admin",
@@ -22,7 +35,22 @@ class ChatModelConfigIn(BaseModel):
     parameters: dict = {}
 
 
+class HubSkillIn(BaseModel):
+    hub_id: str
+    card_id: str
+    name: str
+    version: str | None = None
+
+
+class HubMCPIn(BaseModel):
+    hub_id: str
+    card_id: str
+    name: str | None = None
+    values: dict = {}
+
+
 def _agent_out(record, settings: AgentSettings | None, assigned: int) -> dict:
+    preset = load_preset(settings)
     return {
         "owner_id": record.user_id,
         "agent_id": record.id,
@@ -32,7 +60,52 @@ def _agent_out(record, settings: AgentSettings | None, assigned: int) -> dict:
             settings.chat_model_config if settings else None
         ),
         "assigned_users": assigned,
+        "mcp_count": len(preset.mcps),
+        "skill_count": len(preset.skills),
+        "knowledge_base_count": (
+            len(preset.knowledge_config.knowledge_base_ids)
+            if preset.knowledge_config
+            else 0
+        ),
     }
+
+
+async def _ensure_owner_agent(
+    request: Request,
+    session: AsyncSession,
+    owner_id: str,
+    agent_id: str,
+) -> None:
+    owner = await session.get(User, owner_id)
+    if owner is None or owner.role != "admin":
+        raise HTTPException(status_code=400, detail="属主必须是管理员")
+    if await request.app.state.storage.get_agent(owner_id, agent_id) is None:
+        raise HTTPException(status_code=404, detail="智能体不存在")
+
+
+async def _settings_row(
+    session: AsyncSession,
+    owner_id: str,
+    agent_id: str,
+) -> AgentSettings | None:
+    return await session.get(AgentSettings, (owner_id, agent_id))
+
+
+def _skill_store(request: Request) -> Path:
+    settings = request.app.state.settings
+    directory = Path(settings.data_dir) / "preset-skills"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def _relative_archive(request: Request, path: Path) -> str:
+    base = Path(request.app.state.settings.data_dir).resolve()
+    return path.resolve().relative_to(base).as_posix()
+
+
+def _write_archive(request: Request, fmt: str) -> Path:
+    suffix = {"zip": ".zip", "tar": ".tar", "tar.gz": ".tar.gz"}[fmt]
+    return _skill_store(request) / f"{uuid.uuid4().hex}{suffix}"
 
 
 @router.get("/agents")
@@ -71,6 +144,153 @@ async def list_all_agents(
     return {"items": items, "total": len(items)}
 
 
+@router.get("/agents/{agent_id}/preset")
+async def get_agent_preset(
+    agent_id: str,
+    owner_id: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    row = await _settings_row(session, owner_id, agent_id)
+    return {
+        "owner_id": owner_id,
+        "agent_id": agent_id,
+        "preset": load_preset(row).model_dump(mode="json"),
+    }
+
+
+@router.put("/agents/{agent_id}/preset")
+async def set_agent_preset(
+    agent_id: str,
+    owner_id: str,
+    body: AgentPreset,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    try:
+        await validate_preset(body, owner_id, request.app.state.storage)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    row = await _settings_row(session, owner_id, agent_id)
+    if row is None:
+        row = AgentSettings(
+            owner_id=owner_id,
+            agent_id=agent_id,
+            chat_model_config=(
+                body.chat_model_config.model_dump()
+                if body.chat_model_config
+                else {}
+            ),
+            config=body.model_dump(mode="json"),
+        )
+        session.add(row)
+    else:
+        row.config = body.model_dump(mode="json")
+        if body.chat_model_config is not None:
+            row.chat_model_config = body.chat_model_config.model_dump()
+    await session.commit()
+    return {
+        "owner_id": owner_id,
+        "agent_id": agent_id,
+        "preset": body.model_dump(mode="json"),
+    }
+
+
+async def _row_for_preset(
+    request: Request,
+    session: AsyncSession,
+    owner_id: str,
+    agent_id: str,
+) -> AgentSettings:
+    row = await _settings_row(session, owner_id, agent_id)
+    if row is None:
+        row = AgentSettings(
+            owner_id=owner_id,
+            agent_id=agent_id,
+            chat_model_config={},
+            config={},
+        )
+        session.add(row)
+    return row
+
+
+@router.post("/agents/{agent_id}/mcps")
+async def add_agent_mcp(
+    agent_id: str,
+    owner_id: str,
+    body: MCPClient,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    row = await _row_for_preset(request, session, owner_id, agent_id)
+    preset = load_preset(row)
+    if any(mcp.name == body.name for mcp in preset.mcps):
+        raise HTTPException(status_code=409, detail="MCP 名称已存在")
+    preset.mcps.append(body)
+    row.config = preset.model_dump(mode="json")
+    await session.commit()
+    return {"mcp": body.model_dump(mode="json")}
+
+
+@router.post("/agents/{agent_id}/mcps/from-hub")
+async def add_agent_mcp_from_hub(
+    agent_id: str,
+    owner_id: str,
+    body: HubMCPIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    hub = request.app.state.mcp_hubs.get(body.hub_id)
+    if hub is None:
+        raise HTTPException(status_code=400, detail="MCP 源不存在")
+    try:
+        card = await hub.get_mcp(owner_id, body.card_id)
+        client = render_mcp(card, body.values, body.name)
+    except MCPRenderError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # hub/network failures
+        raise HTTPException(
+            status_code=400,
+            detail=f"获取 MCP 失败：{exc}",
+        ) from exc
+
+    row = await _row_for_preset(request, session, owner_id, agent_id)
+    preset = load_preset(row)
+    if any(mcp.name == client.name for mcp in preset.mcps):
+        raise HTTPException(status_code=409, detail="MCP 名称已存在")
+    preset.mcps.append(client)
+    row.config = preset.model_dump(mode="json")
+    await session.commit()
+    return {"mcp": client.model_dump(mode="json")}
+
+
+@router.delete("/agents/{agent_id}/mcps/{mcp_name}")
+async def remove_agent_mcp(
+    agent_id: str,
+    owner_id: str,
+    mcp_name: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    row = await _settings_row(session, owner_id, agent_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="MCP 不存在")
+    preset = load_preset(row)
+    remaining = [mcp for mcp in preset.mcps if mcp.name != mcp_name]
+    if len(remaining) == len(preset.mcps):
+        raise HTTPException(status_code=404, detail="MCP 不存在")
+    preset.mcps = remaining
+    row.config = preset.model_dump(mode="json")
+    await session.commit()
+    return {"removed": mcp_name}
+
+
 @router.put("/agents/{agent_id}/model")
 async def set_agent_model(
     agent_id: str,
@@ -79,11 +299,7 @@ async def set_agent_model(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    owner = await session.get(User, owner_id)
-    if owner is None or owner.role != "admin":
-        raise HTTPException(status_code=400, detail="属主必须是管理员")
-    if await request.app.state.storage.get_agent(owner_id, agent_id) is None:
-        raise HTTPException(status_code=404, detail="智能体不存在")
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
     if (
         await request.app.state.storage.get_credential(
             owner_id, body.credential_id
@@ -92,22 +308,157 @@ async def set_agent_model(
     ):
         raise HTTPException(status_code=400, detail="凭据不存在")
 
-    row = await session.get(AgentSettings, (owner_id, agent_id))
+    row = await _settings_row(session, owner_id, agent_id)
     if row is None:
         row = AgentSettings(
             owner_id=owner_id,
             agent_id=agent_id,
             chat_model_config=body.model_dump(),
+            config={},
         )
         session.add(row)
-    else:
-        row.chat_model_config = body.model_dump()
+    row.chat_model_config = body.model_dump()
+    preset_config = dict(row.config or {})
+    preset_config["chat_model_config"] = body.model_dump()
+    row.config = preset_config
     await session.commit()
     return {
         "owner_id": owner_id,
         "agent_id": agent_id,
         "chat_model_config": body.model_dump(),
     }
+
+
+@router.post("/agents/{agent_id}/skills/upload")
+async def upload_agent_skill(
+    agent_id: str,
+    owner_id: str,
+    request: Request,
+    name: str = Form(...),
+    file: UploadFile = File(...),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    try:
+        fmt = archive_format(file.filename or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    target = _write_archive(request, fmt)
+    target.write_bytes(await file.read())
+    try:
+        validate_skill_archive(target, fmt)
+    except ValueError as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    row = await _settings_row(session, owner_id, agent_id)
+    if row is None:
+        row = AgentSettings(
+            owner_id=owner_id,
+            agent_id=agent_id,
+            chat_model_config={},
+            config={},
+        )
+        session.add(row)
+    preset = load_preset(row)
+    skill = PresetSkill(
+        name=name,
+        source="upload",
+        archive_path=_relative_archive(request, target),
+        fmt=fmt,
+    )
+    preset.skills.append(skill)
+    row.config = preset.model_dump(mode="json")
+    await session.commit()
+    return {"skill": skill.model_dump(mode="json")}
+
+
+@router.post("/agents/{agent_id}/skills/from-hub")
+async def add_agent_skill_from_hub(
+    agent_id: str,
+    owner_id: str,
+    body: HubSkillIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    hub = request.app.state.skill_hubs.get(body.hub_id)
+    if hub is None:
+        raise HTTPException(status_code=400, detail="技能源不存在")
+
+    try:
+        archive = await hub.download(
+            owner_id,
+            body.card_id,
+            body.version,
+        )
+    except Exception as exc:  # hub errors surface as a 400 to the console
+        raise HTTPException(
+            status_code=400,
+            detail=f"下载技能失败：{exc}",
+        ) from exc
+
+    target = _write_archive(request, archive.format)
+    with target.open("wb") as handle:
+        async for chunk in archive.stream:
+            handle.write(chunk)
+    try:
+        validate_skill_archive(target, archive.format)
+    except ValueError as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    row = await _settings_row(session, owner_id, agent_id)
+    if row is None:
+        row = AgentSettings(
+            owner_id=owner_id,
+            agent_id=agent_id,
+            chat_model_config={},
+            config={},
+        )
+        session.add(row)
+    preset = load_preset(row)
+    skill = PresetSkill(
+        name=body.name,
+        source="hub",
+        hub_id=body.hub_id,
+        card_id=body.card_id,
+        version=body.version,
+        archive_path=_relative_archive(request, target),
+        fmt=archive.format,
+    )
+    preset.skills.append(skill)
+    row.config = preset.model_dump(mode="json")
+    await session.commit()
+    return {"skill": skill.model_dump(mode="json")}
+
+
+@router.delete("/agents/{agent_id}/skills")
+async def remove_agent_skill(
+    agent_id: str,
+    owner_id: str,
+    name: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    row = await _settings_row(session, owner_id, agent_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="技能不存在")
+    preset = load_preset(row)
+    removed = [skill for skill in preset.skills if skill.name == name]
+    if not removed:
+        raise HTTPException(status_code=404, detail="技能不存在")
+    preset.skills = [skill for skill in preset.skills if skill.name != name]
+    row.config = preset.model_dump(mode="json")
+    await session.commit()
+
+    for skill in removed:
+        if skill.archive_path:
+            path = Path(request.app.state.settings.data_dir) / skill.archive_path
+            path.unlink(missing_ok=True)
+    return {"removed": name}
 
 
 @router.get("/agents/{agent_id}/assignments")

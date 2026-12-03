@@ -16,6 +16,7 @@ async def app(tmp_path):
         admin_username="admin",
         admin_password="admin123",
         cors_origins="http://localhost:5173",
+        redis_url="",
     )
     application = build_app(settings)
     async with LifespanManager(application):

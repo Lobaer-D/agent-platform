@@ -1121,7 +1121,7 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 											config={pipelineConfig}
 											chatModel={selectedModel}
 											onChange={(patch) => void handlePipelineChange(patch)}
-											disabled={configPending || voiceBusy}
+											disabled
 										/>
 									)}
 									{voiceMode === 'realtime' && (
@@ -1130,7 +1130,7 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 												value={selectedRealtimeModel}
 												onChange={handleRealtimeModelChange}
 												onAddCredential={() => setCredentialOpen(true)}
-												disabled={configPending || voiceBusy}
+												disabled
 												className="text-muted-foreground hover:text-foreground"
 											/>
 											<ModelParametersPopover
@@ -1139,7 +1139,7 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 												onChange={handleRealtimeParametersChange}
 												idPrefix="realtime"
 												triggerLabel={t('realtime.parameters')}
-												disabled={configPending || voiceBusy}
+												disabled
 												hideArrayParameters
 												excludedEnumValues={REALTIME_EXCLUDED_ENUM_VALUES}
 											/>
@@ -1152,7 +1152,7 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 										value={selectedModel}
 										onChange={handleLlmChange}
 										onAddCredential={() => setCredentialOpen(true)}
-										disabled={configPending || voiceBusy}
+										disabled
 									/>
 									<ModelParametersPopover
 										selectedModel={selectedModel}
@@ -1164,14 +1164,14 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 										onTTSChange={handleTTSChange}
 										selectedASRModel={selectedASRModel}
 										onASRChange={handleASRChange}
-										disabled={configPending || voiceBusy}
+										disabled
 									/>
 									<PermissionModeSelect
 										id="tour-permission-mode"
 										variant={'ghost'}
 										className="font-mono text-muted-foreground hover:text-foreground"
 										value={selectedPermissionMode}
-										disabled={!sessionId || configPending}
+										disabled
 										onChange={handlePermissionModeChange}
 									/>
 									<DropdownMenu>
@@ -1190,10 +1190,6 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 												[
 													['background', t('panel.background.title')],
 													['plan', t('panel.plan.title')],
-													['mcp', 'MCP'],
-													['skill', t('panel.skill.title')],
-													['permission', t('panel.permission.title')],
-													['knowledge', t('panel.knowledge.title')],
 													['team', t('common.team')],
 												] satisfies [PanelKey, string][]
 											).map(([key, title]) =>

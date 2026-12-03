@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from agentscope.app import create_app
+from agentscope.app.hub import ClawSkillHub, GitHubMCPHub
 from agentscope.app.message_bus import InMemoryMessageBus, RedisMessageBus
 from agentscope.app.storage import AsyncSQLAlchemyStorage
 from agentscope.app.workspace_manager import LocalWorkspaceManager
@@ -60,6 +61,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
         storage=storage,
         message_bus=_create_bus(settings),
         workspace_manager=LocalWorkspaceManager(basedir=settings.workspace_dir),
+        mcp_hubs=[GitHubMCPHub()],
+        skill_hubs=[ClawSkillHub()],
         resource_access_policy=EnterpriseAccessPolicy(session_factory),
         extra_middlewares=[
             Middleware(

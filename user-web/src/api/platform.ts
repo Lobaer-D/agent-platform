@@ -25,3 +25,13 @@ export async function getAgentModelConfig(
 	const map = await loadMyAgentMap();
 	return map.get(agentId)?.default_chat_model_config ?? null;
 }
+
+/**
+ * Create a session pre-configured by the admin preset. Users never pick
+ * the model, tools, skills or knowledge bases themselves.
+ */
+export async function createPlatformSession(
+	agentId: string,
+): Promise<{ session_id: string; warnings: string[] }> {
+	return client.post(`/api/agents/${encodeURIComponent(agentId)}/sessions`);
+}

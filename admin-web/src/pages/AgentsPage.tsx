@@ -16,6 +16,11 @@ import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
+import { useAuth } from '@/auth';
+import {
+  AgentConfigDrawer,
+  type ConfiguredAgent,
+} from '@/components/AgentConfigDrawer';
 
 interface AgentItem {
   owner_id: string;
@@ -43,7 +48,9 @@ interface ModelCard {
 }
 
 export function AgentsPage() {
+  const { user } = useAuth();
   const [rows, setRows] = useState<AgentItem[]>([]);
+  const [configuring, setConfiguring] = useState<ConfiguredAgent | null>(null);
   const [loading, setLoading] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<AgentItem | null>(null);
@@ -98,11 +105,18 @@ export function AgentsPage() {
   const createAgent = async () => {
     const values = await createForm.validateFields();
     try {
-      await api.post('/agent/', values);
-      message.success('智能体已创建，请继续绑定模型');
+      const { data } = await api.post('/agent/', values);
       setCreateOpen(false);
       createForm.resetFields();
       await load();
+      if (user) {
+        setConfiguring({
+          owner_id: user.id,
+          agent_id: data.id,
+          name: values.name,
+        });
+        message.success('智能体已创建，请继续完成模型、MCP、技能等配置');
+      }
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -175,6 +189,14 @@ export function AgentsPage() {
       key: 'actions',
       render: (_, agent) => (
         <Space>
+          <Button
+            size="small"
+            type="primary"
+            ghost
+            onClick={() => setConfiguring(agent)}
+          >
+            配置
+          </Button>
           <Button size="small" onClick={() => openEdit(agent)}>
             编辑
           </Button>
@@ -267,6 +289,12 @@ export function AgentsPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <AgentConfigDrawer
+        agent={configuring}
+        onClose={() => setConfiguring(null)}
+        onSaved={() => void load()}
+      />
     </Card>
   );
 }

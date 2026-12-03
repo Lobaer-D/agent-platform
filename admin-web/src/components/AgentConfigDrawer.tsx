@@ -1,0 +1,845 @@
+import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Drawer,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Upload,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useEffect, useState } from 'react';
+
+import { api, errorMessage } from '@/api/client';
+
+export interface ConfiguredAgent {
+  owner_id: string;
+  agent_id: string;
+  name: string;
+}
+
+interface ModelConfig {
+  type: string;
+  credential_id: string;
+  model: string;
+  model_class?: string;
+  parameters?: Record<string, unknown>;
+}
+
+interface TtsModelConfig extends ModelConfig {
+  voice_profile_id?: string | null;
+}
+
+interface PresetSkill {
+  name: string;
+  source: 'hub' | 'upload';
+  hub_id?: string;
+  card_id?: string;
+  version?: string | null;
+  archive_path?: string;
+  fmt?: string;
+}
+
+interface Preset {
+  chat_model_config: ModelConfig | null;
+  fallback_chat_model_config: ModelConfig | null;
+  tts_model_config: TtsModelConfig | null;
+  asr_model_config: ModelConfig | null;
+  realtime_model_config: ModelConfig | null;
+  knowledge_config: {
+    knowledge_base_ids: string[];
+    parameters: Record<string, unknown>;
+  } | null;
+  mcps: Array<Record<string, unknown> & { name: string; mcp_config?: { type?: string } }>;
+  skills: PresetSkill[];
+}
+
+const EMPTY_PRESET: Preset = {
+  chat_model_config: null,
+  fallback_chat_model_config: null,
+  tts_model_config: null,
+  asr_model_config: null,
+  realtime_model_config: null,
+  knowledge_config: null,
+  mcps: [],
+  skills: [],
+};
+
+interface Credential {
+  id: string;
+  data: { type?: string; name?: string };
+}
+
+interface ModelCard {
+  name: string;
+  label: string;
+  model_class: string;
+}
+
+interface KnowledgeBase {
+  id: string;
+  name: string;
+}
+
+interface HubInfo {
+  hub_id: string;
+  display_name: string;
+}
+
+interface CardInfo {
+  id: string;
+  name: string;
+  display_name?: string;
+  description?: string;
+  version?: string;
+  inputs_schema?: Record<string, unknown>;
+}
+
+function normalizePreset(raw: Partial<Preset> | undefined): Preset {
+  return {
+    ...EMPTY_PRESET,
+    ...raw,
+    mcps: raw?.mcps ?? [],
+    skills: raw?.skills ?? [],
+  };
+}
+
+function formFields(preset: Preset) {
+  const chat = preset.chat_model_config;
+  const fallback = preset.fallback_chat_model_config;
+  const tts = preset.tts_model_config;
+  const asr = preset.asr_model_config;
+  const realtime = preset.realtime_model_config;
+  return {
+    chat_credential_id: chat?.credential_id,
+    chat_model: chat?.model,
+    fallback_credential_id: fallback?.credential_id,
+    fallback_model: fallback?.model,
+    tts_credential_id: tts?.credential_id,
+    tts_type: tts?.type,
+    tts_model: tts?.model,
+    tts_voice: (tts?.parameters as { voice?: string } | undefined)?.voice,
+    asr_credential_id: asr?.credential_id,
+    asr_type: asr?.type,
+    asr_model: asr?.model,
+    realtime_credential_id: realtime?.credential_id,
+    realtime_type: realtime?.type,
+    realtime_model: realtime?.model,
+    kb_ids: preset.knowledge_config?.knowledge_base_ids ?? [],
+  };
+}
+
+export function AgentConfigDrawer({
+  agent,
+  onClose,
+  onSaved,
+}: {
+  agent: ConfiguredAgent | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form] = Form.useForm();
+  const [preset, setPreset] = useState<Preset>(EMPTY_PRESET);
+  const [credentials, setCredentials] = useState<Credential[]>([]);
+  const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([]);
+  const [models, setModels] = useState<Record<string, ModelCard[]>>({});
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [mcpOpen, setMcpOpen] = useState(false);
+  const [mcpJson, setMcpJson] = useState(
+    '{\n  "name": "filesystem",\n  "mcp_config": {\n    "type": "stdio_mcp",\n    "command": "npx",\n    "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]\n  }\n}',
+  );
+  const [hubMcpOpen, setHubMcpOpen] = useState(false);
+  const [mcpHubs, setMcpHubs] = useState<HubInfo[]>([]);
+  const [mcpHubId, setMcpHubId] = useState<string>();
+  const [mcpCards, setMcpCards] = useState<CardInfo[]>([]);
+  const [mcpCardId, setMcpCardId] = useState<string>();
+  const [mcpValues, setMcpValues] = useState('{}');
+  const [mcpName, setMcpName] = useState('');
+
+  const [skillHubOpen, setSkillHubOpen] = useState(false);
+  const [skillHubs, setSkillHubs] = useState<HubInfo[]>([]);
+  const [skillHubId, setSkillHubId] = useState<string>();
+  const [skillCards, setSkillCards] = useState<CardInfo[]>([]);
+  const [skillCardId, setSkillCardId] = useState<string>();
+  const [skillName, setSkillName] = useState('');
+  const [uploadName, setUploadName] = useState('');
+
+  const chatCredentialId = Form.useWatch('chat_credential_id', form);
+  const fallbackCredentialId = Form.useWatch('fallback_credential_id', form);
+
+  const providerOf = (credentialId?: string) =>
+    credentials.find((c) => c.id === credentialId)?.data.type;
+
+  const ensureModels = async (provider?: string) => {
+    if (!provider || models[provider]) return;
+    try {
+      const { data } = await api.get('/model/', { params: { provider } });
+      setModels((prev) => ({ ...prev, [provider]: data.models }));
+    } catch {
+      setModels((prev) => ({ ...prev, [provider]: [] }));
+    }
+  };
+
+  const applyPreset = (next: Preset) => {
+    setPreset(next);
+    form.setFieldsValue(formFields(next));
+    void ensureModels(next.chat_model_config?.type);
+    void ensureModels(next.fallback_chat_model_config?.type);
+  };
+
+  const reloadPreset = async (target: ConfiguredAgent) => {
+    const { data } = await api.get(
+      `/api/admin/agents/${target.agent_id}/preset`,
+      { params: { owner_id: target.owner_id } },
+    );
+    applyPreset(normalizePreset(data.preset));
+  };
+
+  useEffect(() => {
+    if (!agent) return;
+    setLoading(true);
+    form.resetFields();
+    Promise.all([
+      api.get(`/api/admin/agents/${agent.agent_id}/preset`, {
+        params: { owner_id: agent.owner_id },
+      }),
+      api.get('/credential/'),
+      api.get('/knowledge_bases/'),
+    ])
+      .then(([presetRes, credRes, kbRes]) => {
+        applyPreset(normalizePreset(presetRes.data.preset));
+        setCredentials(credRes.data.credentials ?? []);
+        setKnowledgeBases(kbRes.data.knowledge_bases ?? []);
+      })
+      .catch((error) => message.error(errorMessage(error)))
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agent]);
+
+  const buildModel = (
+    values: Record<string, unknown>,
+    prefix: string,
+  ): ModelConfig | null => {
+    const credentialId = values[`${prefix}_credential_id`] as string | undefined;
+    const model = values[`${prefix}_model`] as string | undefined;
+    const type = providerOf(credentialId);
+    if (!credentialId || !model || !type) return null;
+    const card = models[type]?.find((m) => m.name === model);
+    return {
+      type,
+      credential_id: credentialId,
+      model,
+      model_class: card?.model_class ?? '',
+      parameters: {},
+    };
+  };
+
+  const buildTypedModel = (
+    values: Record<string, unknown>,
+    prefix: string,
+    defaultType: string,
+  ): ModelConfig | null => {
+    const credentialId = values[`${prefix}_credential_id`] as string | undefined;
+    const model = values[`${prefix}_model`] as string | undefined;
+    if (!credentialId || !model) return null;
+    return {
+      type: (values[`${prefix}_type`] as string | undefined) || defaultType,
+      credential_id: credentialId,
+      model,
+      parameters: {},
+    };
+  };
+
+  const save = async () => {
+    if (!agent) return;
+    const values = await form.validateFields();
+    const tts = buildTypedModel(values, 'tts', 'openai_tts');
+    if (tts) {
+      const voice = values.tts_voice as string | undefined;
+      if (voice) tts.parameters = { voice };
+    }
+    const kbIds = (values.kb_ids as string[] | undefined) ?? [];
+    setSaving(true);
+    try {
+      await api.put(
+        `/api/admin/agents/${agent.agent_id}/preset`,
+        {
+          chat_model_config: buildModel(values, 'chat'),
+          fallback_chat_model_config: buildModel(values, 'fallback'),
+          tts_model_config: tts,
+          asr_model_config: buildTypedModel(values, 'asr', 'openai_asr'),
+          realtime_model_config: buildTypedModel(
+            values,
+            'realtime',
+            'openai_realtime',
+          ),
+          knowledge_config: kbIds.length
+            ? { knowledge_base_ids: kbIds, parameters: {} }
+            : null,
+          mcps: preset.mcps,
+          skills: preset.skills,
+        },
+        { params: { owner_id: agent.owner_id } },
+      );
+      message.success('配置已保存，用户新建会话时生效');
+      onSaved();
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addManualMcp = async () => {
+    if (!agent) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(mcpJson);
+    } catch {
+      message.error('MCP 配置不是合法 JSON');
+      return;
+    }
+    try {
+      await api.post(`/api/admin/agents/${agent.agent_id}/mcps`, parsed, {
+        params: { owner_id: agent.owner_id },
+      });
+      await reloadPreset(agent);
+      setMcpOpen(false);
+      message.success('MCP 已添加');
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const loadMcpHubs = async () => {
+    try {
+      const { data } = await api.get('/hub/mcp');
+      setMcpHubs(data);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const loadMcpCards = async (hubId: string) => {
+    try {
+      const { data } = await api.get(`/hub/mcp/${hubId}/cards`);
+      setMcpCards(data.cards ?? []);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const addHubMcp = async () => {
+    if (!agent || !mcpHubId || !mcpCardId) return;
+    let values: Record<string, unknown> = {};
+    try {
+      values = JSON.parse(mcpValues || '{}') as Record<string, unknown>;
+    } catch {
+      message.error('参数不是合法 JSON');
+      return;
+    }
+    try {
+      await api.post(
+        `/api/admin/agents/${agent.agent_id}/mcps/from-hub`,
+        {
+          hub_id: mcpHubId,
+          card_id: mcpCardId,
+          name: mcpName || undefined,
+          values,
+        },
+        { params: { owner_id: agent.owner_id } },
+      );
+      await reloadPreset(agent);
+      setHubMcpOpen(false);
+      message.success('MCP 已添加');
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const removeMcp = async (name: string) => {
+    if (!agent) return;
+    try {
+      await api.delete(
+        `/api/admin/agents/${agent.agent_id}/mcps/${encodeURIComponent(name)}`,
+        { params: { owner_id: agent.owner_id } },
+      );
+      await reloadPreset(agent);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const loadSkillHubs = async () => {
+    try {
+      const { data } = await api.get('/hub/skill');
+      setSkillHubs(data);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const loadSkillCards = async (hubId: string) => {
+    try {
+      const { data } = await api.get(`/hub/skill/${hubId}/cards`);
+      setSkillCards(data.cards ?? []);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const addHubSkill = async () => {
+    if (!agent || !skillHubId || !skillCardId) return;
+    try {
+      await api.post(
+        `/api/admin/agents/${agent.agent_id}/skills/from-hub`,
+        {
+          hub_id: skillHubId,
+          card_id: skillCardId,
+          name: skillName || skillCardId.split('/').pop() || skillCardId,
+        },
+        { params: { owner_id: agent.owner_id } },
+      );
+      await reloadPreset(agent);
+      setSkillHubOpen(false);
+      message.success('技能已添加');
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  // antd's RcCustomRequestOptions carries a union file type; keep this loose.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const uploadSkill = async (options: any) => {
+    if (!agent) return;
+    if (!uploadName.trim()) {
+      message.error('请先填写技能名称');
+      options.onError?.(new Error('missing name'));
+      return;
+    }
+    const body = new FormData();
+    body.append('name', uploadName.trim());
+    body.append('file', options.file);
+    try {
+      await api.post(
+        `/api/admin/agents/${agent.agent_id}/skills/upload`,
+        body,
+        { params: { owner_id: agent.owner_id } },
+      );
+      await reloadPreset(agent);
+      setUploadName('');
+      options.onSuccess?.();
+      message.success('技能已上传');
+    } catch (error) {
+      const text = errorMessage(error);
+      message.error(text);
+      options.onError?.(new Error(text));
+    }
+  };
+
+  const removeSkill = async (name: string) => {
+    if (!agent) return;
+    try {
+      await api.delete(`/api/admin/agents/${agent.agent_id}/skills`, {
+        params: { owner_id: agent.owner_id, name },
+      });
+      await reloadPreset(agent);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const credentialOptions = credentials.map((credential) => ({
+    value: credential.id,
+    label: `${credential.data.name || credential.id}（${credential.data.type}）`,
+  }));
+
+  const modelOptions = (credentialId?: string) => {
+    const provider = providerOf(credentialId);
+    return (provider ? models[provider] ?? [] : []).map((model) => ({
+      value: model.name,
+      label: `${model.label}（${model.name}）`,
+    }));
+  };
+
+  const mcpColumns: ColumnsType<Preset['mcps'][number]> = [
+    { title: '名称', dataIndex: 'name' },
+    {
+      title: '类型',
+      key: 'type',
+      render: (_, row) => <Tag>{row.mcp_config?.type ?? 'mcp'}</Tag>,
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      render: (_, row) => (
+        <Button
+          size="small"
+          danger
+          icon={<DeleteOutlined />}
+          onClick={() => void removeMcp(row.name)}
+        />
+      ),
+    },
+  ];
+
+  const skillColumns: ColumnsType<PresetSkill> = [
+    { title: '名称', dataIndex: 'name' },
+    {
+      title: '来源',
+      key: 'source',
+      render: (_, row) => (
+        <Tag color={row.source === 'hub' ? 'blue' : 'green'}>
+          {row.source === 'hub' ? row.hub_id ?? 'Hub' : '上传'}
+        </Tag>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      render: (_, row) => (
+        <Button
+          size="small"
+          danger
+          icon={<DeleteOutlined />}
+          onClick={() => void removeSkill(row.name)}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <Drawer
+      title={`配置智能体：${agent?.name ?? ''}`}
+      width={880}
+      open={agent !== null}
+      onClose={onClose}
+      destroyOnClose
+      extra={
+        <Space>
+          <Button onClick={onClose}>关闭</Button>
+          <Button type="primary" loading={saving} onClick={() => void save()}>
+            保存配置
+          </Button>
+        </Space>
+      }
+    >
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 16 }}
+        message="这里的配置由平台统一管理：用户端不可修改，用户新建会话时自动应用。"
+      />
+      <Form form={form} layout="vertical" disabled={loading}>
+        <Tabs
+          items={[
+            {
+              key: 'model',
+              label: '模型',
+              forceRender: true,
+              children: (
+                <>
+                  <Form.Item
+                    name="chat_credential_id"
+                    label="主模型凭据"
+                    rules={[{ required: true, message: '请选择凭据' }]}
+                  >
+                    <Select
+                      options={credentialOptions}
+                      onChange={(value) =>
+                        void ensureModels(providerOf(value))
+                      }
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name="chat_model"
+                    label="主模型"
+                    rules={[{ required: true, message: '请选择模型' }]}
+                  >
+                    <Select
+                      showSearch
+                      options={modelOptions(chatCredentialId)}
+                    />
+                  </Form.Item>
+                  <Form.Item name="fallback_credential_id" label="备用凭据（可选）">
+                    <Select
+                      allowClear
+                      options={credentialOptions}
+                      onChange={(value) =>
+                        void ensureModels(providerOf(value))
+                      }
+                    />
+                  </Form.Item>
+                  <Form.Item name="fallback_model" label="备用模型（可选）">
+                    <Select
+                      showSearch
+                      allowClear
+                      options={modelOptions(fallbackCredentialId)}
+                    />
+                  </Form.Item>
+                </>
+              ),
+            },
+            {
+              key: 'voice',
+              label: '语音',
+              forceRender: true,
+              children: (
+                <>
+                  <Form.Item name="tts_credential_id" label="TTS 凭据">
+                    <Select allowClear options={credentialOptions} />
+                  </Form.Item>
+                  <Form.Item name="tts_type" label="TTS 提供方">
+                    <Input placeholder="openai_tts" />
+                  </Form.Item>
+                  <Form.Item name="tts_model" label="TTS 模型">
+                    <Input placeholder="tts-1" />
+                  </Form.Item>
+                  <Form.Item name="tts_voice" label="预设音色（可选）">
+                    <Input placeholder="alloy" />
+                  </Form.Item>
+                  <Form.Item name="asr_credential_id" label="ASR 凭据">
+                    <Select allowClear options={credentialOptions} />
+                  </Form.Item>
+                  <Form.Item name="asr_type" label="ASR 提供方">
+                    <Input placeholder="openai_asr" />
+                  </Form.Item>
+                  <Form.Item name="asr_model" label="ASR 模型">
+                    <Input placeholder="whisper-1" />
+                  </Form.Item>
+                  <Form.Item name="realtime_credential_id" label="实时语音凭据">
+                    <Select allowClear options={credentialOptions} />
+                  </Form.Item>
+                  <Form.Item name="realtime_type" label="实时语音提供方">
+                    <Input placeholder="openai_realtime" />
+                  </Form.Item>
+                  <Form.Item name="realtime_model" label="实时语音模型">
+                    <Input placeholder="gpt-4o-realtime-preview" />
+                  </Form.Item>
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message="自定义语音档案属于管理员个人，不能共享给用户；这里只能使用预设音色。"
+                  />
+                </>
+              ),
+            },
+            {
+              key: 'knowledge',
+              label: '知识库',
+              forceRender: true,
+              children: (
+                <Form.Item name="kb_ids" label="关联知识库">
+                  <Select
+                    mode="multiple"
+                    options={knowledgeBases.map((kb) => ({
+                      value: kb.id,
+                      label: kb.name,
+                    }))}
+                    placeholder="选择管理员已建好的知识库"
+                  />
+                </Form.Item>
+              ),
+            },
+            {
+              key: 'mcp',
+              label: 'MCP',
+              forceRender: true,
+              children: (
+                <>
+                  <Space style={{ marginBottom: 12 }}>
+                    <Button
+                      icon={<PlusOutlined />}
+                      onClick={() => setMcpOpen(true)}
+                    >
+                      手动配置
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        setHubMcpOpen(true);
+                        if (mcpHubs.length === 0) void loadMcpHubs();
+                      }}
+                    >
+                      从 MCP 源安装
+                    </Button>
+                  </Space>
+                  <Table
+                    rowKey={(row) => row.name}
+                    size="small"
+                    pagination={false}
+                    columns={mcpColumns}
+                    dataSource={preset.mcps}
+                  />
+                </>
+              ),
+            },
+            {
+              key: 'skill',
+              label: '技能',
+              forceRender: true,
+              children: (
+                <>
+                  <Space style={{ marginBottom: 12 }} wrap>
+                    <Input
+                      style={{ width: 180 }}
+                      placeholder="技能名称"
+                      value={uploadName}
+                      onChange={(event) => setUploadName(event.target.value)}
+                    />
+                    <Upload
+                      accept=".zip,.tar,.tar.gz,.tgz"
+                      showUploadList={false}
+                      customRequest={uploadSkill}
+                    >
+                      <Button icon={<UploadOutlined />}>上传技能压缩包</Button>
+                    </Upload>
+                    <Button
+                      onClick={() => {
+                        setSkillHubOpen(true);
+                        if (skillHubs.length === 0) void loadSkillHubs();
+                      }}
+                    >
+                      从 ClawHub 安装
+                    </Button>
+                  </Space>
+                  <Table
+                    rowKey={(row) => row.name}
+                    size="small"
+                    pagination={false}
+                    columns={skillColumns}
+                    dataSource={preset.skills}
+                  />
+                </>
+              ),
+            },
+          ]}
+        />
+      </Form>
+
+      <Modal
+        title="手动配置 MCP"
+        open={mcpOpen}
+        onOk={() => void addManualMcp()}
+        onCancel={() => setMcpOpen(false)}
+        width={620}
+      >
+        <Input.TextArea
+          rows={12}
+          value={mcpJson}
+          onChange={(event) => setMcpJson(event.target.value)}
+          style={{ fontFamily: 'monospace' }}
+        />
+      </Modal>
+
+      <Modal
+        title="从 MCP 源安装"
+        open={hubMcpOpen}
+        onOk={() => void addHubMcp()}
+        onCancel={() => setHubMcpOpen(false)}
+        width={680}
+      >
+        <Form layout="vertical">
+          <Form.Item label="MCP 源">
+            <Select
+              value={mcpHubId}
+              options={mcpHubs.map((hub) => ({
+                value: hub.hub_id,
+                label: hub.display_name,
+              }))}
+              onChange={(value) => {
+                setMcpHubId(value);
+                setMcpCardId(undefined);
+                void loadMcpCards(value);
+              }}
+            />
+          </Form.Item>
+          <Form.Item label="MCP">
+            <Select
+              value={mcpCardId}
+              options={mcpCards.map((card) => ({
+                value: card.id,
+                label: `${card.display_name ?? card.name}（${card.id}）`,
+              }))}
+              onChange={(value) => {
+                setMcpCardId(value);
+                const card = mcpCards.find((item) => item.id === value);
+                setMcpName(card?.name ?? '');
+              }}
+            />
+          </Form.Item>
+          {mcpCardId ? (
+            <Form.Item label="参数（JSON）">
+              <Input.TextArea
+                rows={5}
+                value={mcpValues}
+                onChange={(event) => setMcpValues(event.target.value)}
+                style={{ fontFamily: 'monospace' }}
+              />
+            </Form.Item>
+          ) : null}
+          <Form.Item label="名称（可选）">
+            <Input
+              value={mcpName}
+              onChange={(event) => setMcpName(event.target.value)}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="从 ClawHub 安装技能"
+        open={skillHubOpen}
+        onOk={() => void addHubSkill()}
+        onCancel={() => setSkillHubOpen(false)}
+        width={680}
+      >
+        <Form layout="vertical">
+          <Form.Item label="技能源">
+            <Select
+              value={skillHubId}
+              options={skillHubs.map((hub) => ({
+                value: hub.hub_id,
+                label: hub.display_name,
+              }))}
+              onChange={(value) => {
+                setSkillHubId(value);
+                setSkillCardId(undefined);
+                void loadSkillCards(value);
+              }}
+            />
+          </Form.Item>
+          <Form.Item label="技能">
+            <Select
+              showSearch
+              value={skillCardId}
+              options={skillCards.map((card) => ({
+                value: card.id,
+                label: `${card.display_name ?? card.name}（${card.id}）`,
+              }))}
+              onChange={(value) => {
+                setSkillCardId(value);
+                const card = skillCards.find((item) => item.id === value);
+                setSkillName(card?.name ?? '');
+              }}
+            />
+          </Form.Item>
+          <Form.Item label="安装名称">
+            <Input
+              value={skillName}
+              onChange={(event) => setSkillName(event.target.value)}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </Drawer>
+  );
+}

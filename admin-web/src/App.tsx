@@ -8,6 +8,7 @@ import { AgentsPage } from './pages/AgentsPage';
 import { AuditPage } from './pages/AuditPage';
 import { CredentialsPage } from './pages/CredentialsPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { KnowledgePage } from './pages/KnowledgePage';
 import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 
@@ -34,6 +35,7 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="/users" element={<UsersPage />} />
             <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/knowledge" element={<KnowledgePage />} />
             <Route path="/credentials" element={<CredentialsPage />} />
             <Route path="/audit" element={<AuditPage />} />
           </Route>

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from typing import Any
 
 from fastapi.responses import JSONResponse
@@ -43,6 +44,11 @@ ADMIN_WRITE_PREFIXES = (
     "/asr-model",
     "/mcp",
     "/skill",
+    "/hub",
+    "/voice-profile",
+    "/knowledge_bases",
+    "/workspace/mcp",
+    "/workspace/skill",
 )
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -78,6 +84,44 @@ def _is_spa_navigation(scope: dict, path: str, method: str) -> bool:
         and any(_match(path, prefix) for prefix in SPA_NAVIGATION_PREFIXES)
         and _accepts_html(scope)
     )
+
+
+#: Fields a non-admin may change on their own session. Everything else
+#: comes from the admin preset and must not be edited by users.
+USER_SESSION_PATCH_FIELDS = {"name"}
+
+
+async def _read_session_patch(receive):
+    """Buffer the request body so an allowed patch can still be read."""
+    messages = []
+    while True:
+        message = await receive()
+        messages.append(message)
+        if message["type"] != "http.request" or not message.get(
+            "more_body", False
+        ):
+            break
+    raw = b"".join(
+        message.get("body", b"")
+        for message in messages
+        if message["type"] == "http.request"
+    )
+    try:
+        body = json.loads(raw or b"{}")
+    except json.JSONDecodeError:
+        body = {}
+    allowed = isinstance(body, dict) and set(body) <= USER_SESSION_PATCH_FIELDS
+    index = 0
+
+    async def replay():
+        nonlocal index
+        if index < len(messages):
+            message = messages[index]
+            index += 1
+            return message
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    return allowed, replay
 
 
 def _extract_token(scope: dict) -> str | None:
@@ -163,6 +207,21 @@ class AuthMiddleware:
             and user["role"] != "admin"
         ):
             return await self._deny(scope, receive, send, 403, "Admin only.")
+
+        if (
+            method == "PATCH"
+            and _match(path, "/sessions")
+            and user["role"] != "admin"
+        ):
+            allowed, receive = await _read_session_patch(receive)
+            if not allowed:
+                return await self._deny(
+                    scope,
+                    receive,
+                    send,
+                    403,
+                    "用户不能修改智能体配置。",
+                )
 
         scope.setdefault("state", {})["user"] = user
         headers = [

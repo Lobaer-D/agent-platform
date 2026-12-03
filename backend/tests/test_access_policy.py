@@ -45,6 +45,18 @@ async def test_policy_shares_agents_and_their_credentials(tmp_path):
                         "model_class": "",
                         "parameters": {},
                     },
+                    config={
+                        "tts_model_config": {
+                            "type": "openai_tts",
+                            "credential_id": "cred-2",
+                            "model": "tts-1",
+                            "parameters": {},
+                        },
+                        "knowledge_config": {
+                            "knowledge_base_ids": ["kb-1"],
+                            "parameters": {},
+                        },
+                    },
                 ),
             ]
         )
@@ -56,7 +68,19 @@ async def test_policy_shares_agents_and_their_credentials(tmp_path):
     assert agents[0].permission == ResourcePermission.READ
 
     creds = await policy.list_accessible(user_id, ResourceKind.CREDENTIAL, None)
-    assert [(r.owner_id, r.resource_id) for r in creds] == [(admin_id, "cred-1")]
+    assert {(r.owner_id, r.resource_id) for r in creds} == {
+        (admin_id, "cred-1"),
+        (admin_id, "cred-2"),
+    }
+
+    knowledge = await policy.list_accessible(
+        user_id,
+        ResourceKind.KNOWLEDGE_BASE,
+        None,
+    )
+    assert [(r.owner_id, r.resource_id) for r in knowledge] == [
+        (admin_id, "kb-1")
+    ]
 
     assert await policy.list_accessible("other", ResourceKind.AGENT, None) == []
     await engine.dispose()

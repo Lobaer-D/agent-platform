@@ -14,8 +14,18 @@
 - Python ≥ 3.11
 - Node ≥ 20，pnpm
 - uv
+- Docker（PostgreSQL 与 Redis）
 
 ## 启动
+
+### 0. 基础设施
+
+```bash
+docker compose up -d
+```
+
+默认启动 PostgreSQL 16（`platform/platform@localhost:5432/platform`）与
+Redis 7（`localhost:6379`）。
 
 ### 1. 后端
 
@@ -56,16 +66,22 @@ pnpm dev
 ## 首次配置顺序
 
 1. 管理端 → 模型凭据：新建一个 OpenAI 兼容凭据（API Key、Base URL）
-2. 管理端 → 智能体：新建智能体，填写名称与系统提示词
-3. 在智能体编辑弹窗中选择凭据和模型，保存（绑定默认模型）
+2. 管理端 → 知识库（可选）：新建知识库并上传文档
+3. 管理端 → 智能体：新建智能体。创建后会自动打开"配置"抽屉，在其中配置：
+   - 模型（主模型 / 备用模型）
+   - 语音（TTS / ASR / 实时语音）
+   - 知识库
+   - MCP（手动填写配置，或从 MCP 源安装）
+   - 技能（上传压缩包，或从 ClawHub 安装）
 4. 管理端 → 用户管理：新建普通用户
 5. 对用户点击"分配智能体"，把上一步的智能体移到右侧
-6. 用户端用该用户登录，即可看到智能体并开始聊天
+6. 用户端用该用户登录，新建会话即自动套用管理端配置；用户不能修改模型、
+   MCP、技能、知识库或语音设置
 
 ## 生产部署
 
-- `DATABASE_URL` 改为 PostgreSQL：`postgresql+asyncpg://user:pass@host:5432/platform`
-- 配置 `REDIS_URL` 启用 Redis 消息总线
+- `DATABASE_URL` 指向 PostgreSQL：`postgresql+asyncpg://user:pass@host:5432/platform`
+- `REDIS_URL` 指向 Redis；多进程部署必须使用 Redis 消息总线
 - `AUTO_CREATE_TABLES=false`，部署时执行：
   ```bash
   cd backend
