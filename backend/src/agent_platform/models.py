@@ -5,7 +5,9 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    # Columns are TIMESTAMP WITHOUT TIME ZONE; asyncpg rejects aware
+    # datetimes against them. Store naive UTC consistently.
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class PlatformBase(DeclarativeBase):
