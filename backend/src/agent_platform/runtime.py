@@ -18,6 +18,7 @@ from .config import Settings
 from .db import create_platform_engine, create_session_factory
 from .middleware import AuditMiddleware, AuthMiddleware
 from .routers.admin_agents import router as admin_agents_router
+from .routers.admin_stats import router as admin_stats_router
 from .routers.admin_users import router as admin_users_router
 from .routers.auth import router as auth_router
 from .routers.user_agents import router as user_agents_router
@@ -101,6 +102,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(admin_users_router)
     app.include_router(admin_agents_router)
+    app.include_router(admin_stats_router)
     app.include_router(user_agents_router)
 
     admin_dist = Path(settings.admin_web_dist)
