@@ -1,0 +1,54 @@
+import { LogoutOutlined, TeamOutlined } from '@ant-design/icons';
+import { Button, Layout, Menu, Space, Typography } from 'antd';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+import { useAuth } from '@/auth';
+
+const { Sider, Header, Content } = Layout;
+
+export function AdminLayout() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, signOut } = useAuth();
+
+  return (
+    <Layout style={{ minHeight: '100vh' }}>
+      <Sider theme="dark" width={208}>
+        <div style={{ color: '#fff', padding: 20, fontWeight: 600 }}>
+          智能体平台
+        </div>
+        <Menu
+          theme="dark"
+          mode="inline"
+          selectedKeys={[location.pathname]}
+          onClick={({ key }) => navigate(key)}
+          items={[
+            { key: '/users', icon: <TeamOutlined />, label: '用户管理' },
+          ]}
+        />
+      </Sider>
+      <Layout>
+        <Header
+          style={{
+            background: '#fff',
+            display: 'flex',
+            justifyContent: 'flex-end',
+            paddingInline: 24,
+          }}
+        >
+          <Space>
+            <Typography.Text>
+              {user?.display_name || user?.username}
+            </Typography.Text>
+            <Button icon={<LogoutOutlined />} onClick={signOut}>
+              退出
+            </Button>
+          </Space>
+        </Header>
+        <Content style={{ padding: 24 }}>
+          <Outlet />
+        </Content>
+      </Layout>
+    </Layout>
+  );
+}

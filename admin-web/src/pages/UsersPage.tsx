@@ -1,0 +1,297 @@
+import { PlusOutlined } from '@ant-design/icons';
+import {
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Space,
+  Table,
+  Tag,
+  Transfer,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import { useEffect, useState } from 'react';
+
+import { api, errorMessage } from '@/api/client';
+
+interface AdminUser {
+  id: string;
+  username: string;
+  display_name: string;
+  role: 'admin' | 'user';
+  status: 'active' | 'disabled';
+  assigned_agents: number;
+  last_login_at: string | null;
+}
+
+interface AgentItem {
+  owner_id: string;
+  agent_id: string;
+  name: string;
+}
+
+const keyOf = (ownerId: string, agentId: string) => `${ownerId}::${agentId}`;
+
+export function UsersPage() {
+  const [rows, setRows] = useState<AdminUser[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [passwordUser, setPasswordUser] = useState<AdminUser | null>(null);
+  const [assignUser, setAssignUser] = useState<AdminUser | null>(null);
+  const [agentOptions, setAgentOptions] = useState<AgentItem[]>([]);
+  const [assignKeys, setAssignKeys] = useState<string[]>([]);
+
+  const [createForm] = Form.useForm();
+  const [passwordForm] = Form.useForm();
+
+  const load = async (nextPage = page, nextQuery = query) => {
+    setLoading(true);
+    try {
+      const { data } = await api.get('/api/admin/users', {
+        params: { page: nextPage, page_size: 20, query: nextQuery },
+      });
+      setRows(data.items);
+      setTotal(data.total);
+      setPage(nextPage);
+      setQuery(nextQuery);
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load(1, '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const createUser = async () => {
+    const values = await createForm.validateFields();
+    try {
+      await api.post('/api/admin/users', values);
+      message.success('已创建');
+      setCreateOpen(false);
+      createForm.resetFields();
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const toggleStatus = async (user: AdminUser) => {
+    try {
+      await api.patch(`/api/admin/users/${user.id}`, {
+        status: user.status === 'active' ? 'disabled' : 'active',
+      });
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const resetPassword = async () => {
+    if (!passwordUser) return;
+    const values = await passwordForm.validateFields();
+    try {
+      await api.post(
+        `/api/admin/users/${passwordUser.id}/reset-password`,
+        values,
+      );
+      message.success('密码已重置');
+      setPasswordUser(null);
+      passwordForm.resetFields();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const openAssign = async (user: AdminUser) => {
+    setAssignUser(user);
+    try {
+      const [agentsResponse, assignedResponse] = await Promise.all([
+        api.get('/api/admin/agents'),
+        api.get(`/api/admin/users/${user.id}/agents`),
+      ]);
+      setAgentOptions(agentsResponse.data.items);
+      setAssignKeys(
+        assignedResponse.data.items.map(
+          (item: { owner_id: string; agent_id: string }) =>
+            keyOf(item.owner_id, item.agent_id),
+        ),
+      );
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const saveAssignments = async () => {
+    if (!assignUser) return;
+    const agents = assignKeys.map((key) => {
+      const [owner_id, agent_id] = key.split('::');
+      return { owner_id, agent_id };
+    });
+    try {
+      await api.put(`/api/admin/users/${assignUser.id}/agents`, { agents });
+      message.success('分配已保存');
+      setAssignUser(null);
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const columns: ColumnsType<AdminUser> = [
+    { title: '用户名', dataIndex: 'username' },
+    { title: '显示名', dataIndex: 'display_name' },
+    {
+      title: '角色',
+      dataIndex: 'role',
+      render: (role: string) => (
+        <Tag color={role === 'admin' ? 'gold' : 'blue'}>{role}</Tag>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      render: (status: string) => (
+        <Tag color={status === 'active' ? 'green' : 'red'}>
+          {status === 'active' ? '启用' : '禁用'}
+        </Tag>
+      ),
+    },
+    { title: '已分配智能体', dataIndex: 'assigned_agents' },
+    {
+      title: '最近登录',
+      dataIndex: 'last_login_at',
+      render: (value: string | null) =>
+        value?.replace('T', ' ').slice(0, 19) ?? '-',
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      render: (_, user) => (
+        <Space wrap>
+          <Button size="small" onClick={() => openAssign(user)}>
+            分配智能体
+          </Button>
+          <Button size="small" onClick={() => setPasswordUser(user)}>
+            重置密码
+          </Button>
+          <Popconfirm
+            title={
+              user.status === 'active' ? '确认禁用该用户？' : '确认启用该用户？'
+            }
+            onConfirm={() => toggleStatus(user)}
+          >
+            <Button size="small" danger={user.status === 'active'}>
+              {user.status === 'active' ? '禁用' : '启用'}
+            </Button>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <div>
+      <Space style={{ marginBottom: 16 }} wrap>
+        <Input.Search
+          placeholder="搜索用户名"
+          allowClear
+          style={{ width: 240 }}
+          onSearch={(value) => load(1, value)}
+        />
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setCreateOpen(true)}
+        >
+          新建用户
+        </Button>
+      </Space>
+      <Table
+        rowKey="id"
+        loading={loading}
+        columns={columns}
+        dataSource={rows}
+        pagination={{
+          current: page,
+          total,
+          pageSize: 20,
+          onChange: (next) => load(next, query),
+        }}
+      />
+
+      <Modal
+        title="新建用户"
+        open={createOpen}
+        onOk={createUser}
+        onCancel={() => setCreateOpen(false)}
+      >
+        <Form form={createForm} layout="vertical" initialValues={{ role: 'user' }}>
+          <Form.Item
+            name="username"
+            label="用户名"
+            rules={[{ required: true, min: 3 }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item
+            name="password"
+            label="初始密码"
+            rules={[{ required: true, min: 6 }]}
+          >
+            <Input.Password />
+          </Form.Item>
+          <Form.Item name="display_name" label="显示名">
+            <Input />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={`重置密码：${passwordUser?.username ?? ''}`}
+        open={passwordUser !== null}
+        onOk={resetPassword}
+        onCancel={() => setPasswordUser(null)}
+      >
+        <Form form={passwordForm} layout="vertical">
+          <Form.Item
+            name="new_password"
+            label="新密码"
+            rules={[{ required: true, min: 6 }]}
+          >
+            <Input.Password />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={`分配智能体：${assignUser?.username ?? ''}`}
+        open={assignUser !== null}
+        width={720}
+        onOk={saveAssignments}
+        onCancel={() => setAssignUser(null)}
+      >
+        <Transfer
+          dataSource={agentOptions.map((agent) => ({
+            key: keyOf(agent.owner_id, agent.agent_id),
+            title: agent.name,
+          }))}
+          titles={['可分配', '已分配']}
+          targetKeys={assignKeys}
+          onChange={(keys) => setAssignKeys(keys as string[])}
+          render={(item) => item.title ?? ''}
+          listStyle={{ width: 300, height: 360 }}
+        />
+      </Modal>
+    </div>
+  );
+}
