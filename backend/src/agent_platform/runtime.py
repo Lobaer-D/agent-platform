@@ -9,7 +9,6 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from agentscope.app import create_app
-from agentscope.app.hub import ClawSkillHub, GitHubMCPHub
 from agentscope.app.message_bus import InMemoryMessageBus, RedisMessageBus
 from agentscope.app.rag.knowledge_base_manager import CollectionPerKbManager
 from agentscope.app.storage import AsyncSQLAlchemyStorage
@@ -19,6 +18,7 @@ from agentscope.rag import ApproxTokenChunker, QdrantStore
 from .access_policy import EnterpriseAccessPolicy
 from .config import Settings
 from .db import create_platform_engine, create_session_factory
+from .hubs import DirectClawSkillHub, DirectGitHubMCPHub
 from .middleware import AuditMiddleware, AuthMiddleware
 from .routers.admin_agents import router as admin_agents_router
 from .routers.admin_stats import router as admin_stats_router
@@ -74,8 +74,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
             vector_store=vector_store,
         ),
         knowledge_chunkers=[ApproxTokenChunker],
-        mcp_hubs=[GitHubMCPHub()],
-        skill_hubs=[ClawSkillHub()],
+        mcp_hubs=[DirectGitHubMCPHub()],
+        skill_hubs=[DirectClawSkillHub()],
         resource_access_policy=EnterpriseAccessPolicy(session_factory),
         extra_middlewares=[
             Middleware(

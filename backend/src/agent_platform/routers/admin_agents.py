@@ -256,7 +256,7 @@ async def add_agent_mcp_from_hub(
     except Exception as exc:  # hub/network failures
         raise HTTPException(
             status_code=400,
-            detail=f"获取 MCP 失败：{exc}",
+            detail=f"获取 MCP 失败：{exc or type(exc).__name__}",
         ) from exc
 
     row = await _row_for_preset(request, session, owner_id, agent_id)
@@ -396,7 +396,7 @@ async def add_agent_skill_from_hub(
     except Exception as exc:  # hub errors surface as a 400 to the console
         raise HTTPException(
             status_code=400,
-            detail=f"下载技能失败：{exc}",
+            detail=f"下载技能失败：{exc or type(exc).__name__}",
         ) from exc
 
     target = _write_archive(request, archive.format)
