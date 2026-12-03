@@ -29,6 +29,7 @@ import type {
 	UpdateSessionRequest,
 } from '@/api';
 import { asrApi, sessionApi } from '@/api';
+import { getAgentModelConfig } from '@/api/platform';
 import MCPSvg from '@/assets/images/mcp.svg?react';
 import { ChatContent } from '@/components/chat/ChatContent.tsx';
 import { SubagentHitlCard } from '@/components/chat/SubagentHitlCard';
@@ -871,31 +872,38 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 	// model, clobbering whatever the user had configured.
 	useEffect(() => {
 		if (!view) return;
+		let cancelled = false;
 		const sessionModel = view.session.config.chat_model_config;
 
 		if (sessionModel) {
 			setSelectedModel(sessionModel);
 		} else {
-			const firstModel = getFirstAvailableModel();
-			if (firstModel) {
-				setSelectedModel(firstModel);
-				if (sessionId && agentId) {
-					// `silent` because the user did not ask for this write —
-					// surfacing a toast for a revoked credential or a network
-					// blip they never triggered is pure noise.
-					sessionApi
-						.update(
-							sessionId,
-							agentId,
-							{ chat_model_config: firstModel },
-							{ silent: true },
-						)
-						.then(() => refetchSessions())
-						.catch(() => {});
+			void (async () => {
+				const platformModel = agentId
+					? await getAgentModelConfig(agentId).catch(() => null)
+					: null;
+				if (cancelled) return;
+				const firstModel = platformModel ?? getFirstAvailableModel();
+				if (firstModel) {
+					setSelectedModel(firstModel);
+					if (sessionId && agentId) {
+						// `silent` because the user did not ask for this write —
+						// surfacing a toast for a revoked credential or a network
+						// blip they never triggered is pure noise.
+						sessionApi
+							.update(
+								sessionId,
+								agentId,
+								{ chat_model_config: firstModel },
+								{ silent: true },
+							)
+							.then(() => refetchSessions())
+							.catch(() => {});
+					}
+				} else {
+					setSelectedModel(null);
 				}
-			} else {
-				setSelectedModel(null);
-			}
+			})();
 		}
 
 		setSelectedFallbackModel(view.session.config.fallback_chat_model_config ?? null);
@@ -903,6 +911,10 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 		setSelectedASRModel(view.session.config.asr_model_config ?? null);
 		setSelectedRealtimeModel(view.session.config.realtime_model_config ?? null);
 		setSelectedKnowledgeConfig(view.session.config.knowledge_config ?? null);
+
+		return () => {
+			cancelled = true;
+		};
 	}, [view, groups, sessionId, agentId]);
 
 	// Sync selectedPermissionMode when the session changes. Same
