@@ -7,7 +7,7 @@
 - `backend/`：FastAPI 主应用，复用 `agentscope.app.create_app()`，提供 JWT 认证、用户/分配/统计/审计 API
 - `admin-web/`：管理端（React + Ant Design），端口 5174
 - `user-web/`：用户端（改造自 AgentScope web_ui），端口 5173
-- `agentscope-main/`：AgentScope 源码（editable 依赖，不纳入 git）
+- `agentscope-main/`：可选的 AgentScope 本地源码，仅作参考；后端依赖从 PyPI 安装（`agentscope>=2.0.12,<2.1`），不纳入 git
 
 ## 环境要求
 
