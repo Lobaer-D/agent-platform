@@ -4,6 +4,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { AuthProvider, useAuth } from './auth';
 import { AdminLayout } from './layouts/AdminLayout';
+import { AgentsPage } from './pages/AgentsPage';
+import { CredentialsPage } from './pages/CredentialsPage';
 import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 
@@ -29,6 +31,8 @@ export default function App() {
           >
             <Route index element={<Navigate to="/users" replace />} />
             <Route path="/users" element={<UsersPage />} />
+            <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/credentials" element={<CredentialsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

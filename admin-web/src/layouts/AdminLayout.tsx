@@ -1,4 +1,9 @@
-import { LogoutOutlined, TeamOutlined } from '@ant-design/icons';
+import {
+  KeyOutlined,
+  LogoutOutlined,
+  RobotOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
 import { Button, Layout, Menu, Space, Typography } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -24,6 +29,8 @@ export function AdminLayout() {
           onClick={({ key }) => navigate(key)}
           items={[
             { key: '/users', icon: <TeamOutlined />, label: '用户管理' },
+            { key: '/agents', icon: <RobotOutlined />, label: '智能体' },
+            { key: '/credentials', icon: <KeyOutlined />, label: '模型凭据' },
           ]}
         />
       </Sider>
