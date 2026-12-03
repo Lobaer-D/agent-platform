@@ -1,0 +1,35 @@
+[project]
+name = "agent-platform-backend"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "agentscope[storage-sql,storage-redis]",
+  "fastapi",
+  "uvicorn[standard]",
+  "apscheduler",
+  "sqlalchemy[asyncio]>=2.0",
+  "aiosqlite",
+  "asyncpg",
+  "alembic>=1.13",
+  "pyjwt",
+  "bcrypt",
+  "pydantic-settings",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "httpx", "asgi-lifespan"]
+
+[tool.uv.sources]
+agentscope = { path = "../agentscope-main", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_platform"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
