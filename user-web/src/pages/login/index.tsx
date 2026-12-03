@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+
+import { TOKEN_KEY, USER_KEY } from '@/api/client';
+
+export function LoginPage() {
+	const [username, setUsername] = useState('');
+	const [password, setPassword] = useState('');
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState('');
+
+	const submit = async (event: FormEvent) => {
+		event.preventDefault();
+		setLoading(true);
+		setError('');
+		try {
+			const response = await fetch('/api/auth/login', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ username, password }),
+			});
+			const data = await response.json();
+			if (!response.ok) {
+				throw new Error(
+					typeof data.detail === 'string' ? data.detail : '登录失败',
+				);
+			}
+			localStorage.setItem(TOKEN_KEY, data.access_token);
+			localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+			window.location.reload();
+		} catch (err) {
+			setError((err as Error).message);
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	return (
+		<div className="min-h-screen flex items-center justify-center bg-background">
+			<form
+				onSubmit={submit}
+				className="w-[360px] rounded-xl border p-8 shadow-sm space-y-4"
+			>
+				<h1 className="text-xl font-semibold">登录智能体平台</h1>
+				<input
+					className="w-full rounded-md border px-3 py-2"
+					placeholder="用户名"
+					value={username}
+					onChange={(event) => setUsername(event.target.value)}
+					autoComplete="username"
+				/>
+				<input
+					className="w-full rounded-md border px-3 py-2"
+					placeholder="密码"
+					type="password"
+					value={password}
+					onChange={(event) => setPassword(event.target.value)}
+					autoComplete="current-password"
+				/>
+				{error ? <p className="text-sm text-red-500">{error}</p> : null}
+				<button
+					className="w-full rounded-md bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50"
+					type="submit"
+					disabled={loading || !username || !password}
+				>
+					{loading ? '登录中…' : '登录'}
+				</button>
+			</form>
+		</div>
+	);
+}
