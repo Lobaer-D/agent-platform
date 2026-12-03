@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 const target = 'http://localhost:8000';
 const prefixes = [
   '/api', '/agent', '/sessions', '/chat', '/credential', '/model',
-  '/embedding-model', '/tts-model', '/asr-model', '/mcp', '/skill',
+  '/embedding-model', '/tts-model', '/asr-model', '/realtime', '/mcp', '/skill',
   '/workspace', '/knowledge_bases', '/hub', '/voice-profile', '/health',
 ];
 

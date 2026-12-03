@@ -18,11 +18,14 @@ import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
+import { HubBrowser } from './HubBrowser';
+import type { HubKind } from './HubBrowser';
 
 export interface ConfiguredAgent {
   owner_id: string;
   agent_id: string;
   name: string;
+  system_prompt?: string;
 }
 
 interface ModelConfig {
@@ -57,6 +60,7 @@ interface Preset {
     knowledge_base_ids: string[];
     parameters: Record<string, unknown>;
   } | null;
+  permission_mode?: string;
   mcps: Array<Record<string, unknown> & { name: string; mcp_config?: { type?: string } }>;
   skills: PresetSkill[];
 }
@@ -68,6 +72,7 @@ const EMPTY_PRESET: Preset = {
   asr_model_config: null,
   realtime_model_config: null,
   knowledge_config: null,
+  permission_mode: 'default',
   mcps: [],
   skills: [],
 };
@@ -88,19 +93,23 @@ interface KnowledgeBase {
   name: string;
 }
 
-interface HubInfo {
-  hub_id: string;
-  display_name: string;
+interface VoiceModelCard {
+  name: string;
+  label: string;
+  /** Realtime adapter type; TTS/ASR use the credential type instead. */
+  model_type?: string;
+  parameter_schema?: {
+    properties?: Record<string, { enum?: string[]; default?: unknown }>;
+  };
 }
 
-interface CardInfo {
-  id: string;
-  name: string;
-  display_name?: string;
-  description?: string;
-  version?: string;
-  inputs_schema?: Record<string, unknown>;
-}
+const PERMISSION_MODES = [
+  { value: 'default', label: '默认（每次工具操作需确认）' },
+  { value: 'accept_edits', label: '自动接受编辑（工作目录内修改自动允许）' },
+  { value: 'explore', label: '只读探索（禁止任何修改）' },
+  { value: 'bypass', label: '跳过权限检查（仅限受信/沙箱环境）' },
+  { value: 'dont_ask', label: '不询问（所有询问转为拒绝，适合无人值守）' },
+];
 
 function normalizePreset(raw: Partial<Preset> | undefined): Preset {
   return {
@@ -133,6 +142,7 @@ function formFields(preset: Preset) {
     realtime_type: realtime?.type,
     realtime_model: realtime?.model,
     kb_ids: preset.knowledge_config?.knowledge_base_ids ?? [],
+    permission_mode: preset.permission_mode ?? 'default',
   };
 }
 
@@ -157,24 +167,18 @@ export function AgentConfigDrawer({
   const [mcpJson, setMcpJson] = useState(
     '{\n  "name": "filesystem",\n  "mcp_config": {\n    "type": "stdio_mcp",\n    "command": "npx",\n    "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]\n  }\n}',
   );
-  const [hubMcpOpen, setHubMcpOpen] = useState(false);
-  const [mcpHubs, setMcpHubs] = useState<HubInfo[]>([]);
-  const [mcpHubId, setMcpHubId] = useState<string>();
-  const [mcpCards, setMcpCards] = useState<CardInfo[]>([]);
-  const [mcpCardId, setMcpCardId] = useState<string>();
-  const [mcpValues, setMcpValues] = useState('{}');
-  const [mcpName, setMcpName] = useState('');
-
-  const [skillHubOpen, setSkillHubOpen] = useState(false);
-  const [skillHubs, setSkillHubs] = useState<HubInfo[]>([]);
-  const [skillHubId, setSkillHubId] = useState<string>();
-  const [skillCards, setSkillCards] = useState<CardInfo[]>([]);
-  const [skillCardId, setSkillCardId] = useState<string>();
-  const [skillName, setSkillName] = useState('');
+  const [hubBrowser, setHubBrowser] = useState<HubKind | null>(null);
   const [uploadName, setUploadName] = useState('');
+  const [voiceModels, setVoiceModels] = useState<
+    Record<string, VoiceModelCard[]>
+  >({});
 
   const chatCredentialId = Form.useWatch('chat_credential_id', form);
   const fallbackCredentialId = Form.useWatch('fallback_credential_id', form);
+  const ttsCredentialId = Form.useWatch('tts_credential_id', form);
+  const asrCredentialId = Form.useWatch('asr_credential_id', form);
+  const realtimeCredentialId = Form.useWatch('realtime_credential_id', form);
+  const ttsModelName = Form.useWatch('tts_model', form);
 
   const providerOf = (credentialId?: string) =>
     credentials.find((c) => c.id === credentialId)?.data.type;
@@ -189,11 +193,40 @@ export function AgentConfigDrawer({
     }
   };
 
-  const applyPreset = (next: Preset) => {
+  const ensureVoiceModels = async (
+    kind: 'tts' | 'asr' | 'realtime',
+    provider?: string,
+  ) => {
+    if (!provider) return;
+    const key = `${kind}:${provider}`;
+    if (voiceModels[key]) return;
+    const path =
+      kind === 'tts'
+        ? '/tts-model/'
+        : kind === 'asr'
+          ? '/asr-model/'
+          : '/realtime/models';
+    try {
+      const { data } = await api.get(path, { params: { provider } });
+      setVoiceModels((prev) => ({ ...prev, [key]: data.models ?? [] }));
+    } catch {
+      setVoiceModels((prev) => ({ ...prev, [key]: [] }));
+    }
+  };
+
+  const applyPreset = (next: Preset, creds: Credential[] = credentials) => {
     setPreset(next);
     form.setFieldsValue(formFields(next));
     void ensureModels(next.chat_model_config?.type);
     void ensureModels(next.fallback_chat_model_config?.type);
+    void ensureVoiceModels('tts', next.tts_model_config?.type);
+    void ensureVoiceModels('asr', next.asr_model_config?.type);
+    // A realtime config stores the adapter type (``model_type``), not the
+    // credential type, so resolve the provider from the credential.
+    const realtimeProvider = creds.find(
+      (c) => c.id === next.realtime_model_config?.credential_id,
+    )?.data.type;
+    void ensureVoiceModels('realtime', realtimeProvider);
   };
 
   const reloadPreset = async (target: ConfiguredAgent) => {
@@ -216,9 +249,14 @@ export function AgentConfigDrawer({
       api.get('/knowledge_bases/'),
     ])
       .then(([presetRes, credRes, kbRes]) => {
-        applyPreset(normalizePreset(presetRes.data.preset));
-        setCredentials(credRes.data.credentials ?? []);
+        const creds: Credential[] = credRes.data.credentials ?? [];
+        applyPreset(normalizePreset(presetRes.data.preset), creds);
+        setCredentials(creds);
         setKnowledgeBases(kbRes.data.knowledge_bases ?? []);
+        form.setFieldsValue({
+          agent_name: agent.name,
+          system_prompt: agent.system_prompt ?? '',
+        });
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
@@ -243,16 +281,28 @@ export function AgentConfigDrawer({
     };
   };
 
-  const buildTypedModel = (
+  const buildVoiceModel = (
     values: Record<string, unknown>,
     prefix: string,
-    defaultType: string,
+    kind: 'tts' | 'asr' | 'realtime',
   ): ModelConfig | null => {
-    const credentialId = values[`${prefix}_credential_id`] as string | undefined;
+    const credentialId = values[`${prefix}_credential_id`] as
+      | string
+      | undefined;
     const model = values[`${prefix}_model`] as string | undefined;
-    if (!credentialId || !model) return null;
+    const provider = providerOf(credentialId);
+    if (!credentialId || !model || !provider) return null;
+    let type = provider;
+    if (kind === 'realtime') {
+      // Realtime stores the adapter type (``model_type``) on the config.
+      const card = (voiceModels[`realtime:${provider}`] ?? []).find(
+        (item) => item.name === model,
+      );
+      if (!card?.model_type) return null;
+      type = card.model_type;
+    }
     return {
-      type: (values[`${prefix}_type`] as string | undefined) || defaultType,
+      type,
       credential_id: credentialId,
       model,
       parameters: {},
@@ -262,7 +312,7 @@ export function AgentConfigDrawer({
   const save = async () => {
     if (!agent) return;
     const values = await form.validateFields();
-    const tts = buildTypedModel(values, 'tts', 'openai_tts');
+    const tts = buildVoiceModel(values, 'tts', 'tts');
     if (tts) {
       const voice = values.tts_voice as string | undefined;
       if (voice) tts.parameters = { voice };
@@ -270,21 +320,26 @@ export function AgentConfigDrawer({
     const kbIds = (values.kb_ids as string[] | undefined) ?? [];
     setSaving(true);
     try {
+      await api.patch(`/agent/${agent.agent_id}`, {
+        name: values.agent_name,
+        system_prompt: values.system_prompt,
+      });
       await api.put(
         `/api/admin/agents/${agent.agent_id}/preset`,
         {
           chat_model_config: buildModel(values, 'chat'),
           fallback_chat_model_config: buildModel(values, 'fallback'),
           tts_model_config: tts,
-          asr_model_config: buildTypedModel(values, 'asr', 'openai_asr'),
-          realtime_model_config: buildTypedModel(
+          asr_model_config: buildVoiceModel(values, 'asr', 'asr'),
+          realtime_model_config: buildVoiceModel(
             values,
             'realtime',
-            'openai_realtime',
+            'realtime',
           ),
           knowledge_config: kbIds.length
             ? { knowledge_base_ids: kbIds, parameters: {} }
             : null,
+          permission_mode: (values.permission_mode as string) || 'default',
           mcps: preset.mcps,
           skills: preset.skills,
         },
@@ -320,52 +375,6 @@ export function AgentConfigDrawer({
     }
   };
 
-  const loadMcpHubs = async () => {
-    try {
-      const { data } = await api.get('/hub/mcp');
-      setMcpHubs(data);
-    } catch (error) {
-      message.error(errorMessage(error));
-    }
-  };
-
-  const loadMcpCards = async (hubId: string) => {
-    try {
-      const { data } = await api.get(`/hub/mcp/${hubId}/cards`);
-      setMcpCards(data.cards ?? []);
-    } catch (error) {
-      message.error(errorMessage(error));
-    }
-  };
-
-  const addHubMcp = async () => {
-    if (!agent || !mcpHubId || !mcpCardId) return;
-    let values: Record<string, unknown> = {};
-    try {
-      values = JSON.parse(mcpValues || '{}') as Record<string, unknown>;
-    } catch {
-      message.error('参数不是合法 JSON');
-      return;
-    }
-    try {
-      await api.post(
-        `/api/admin/agents/${agent.agent_id}/mcps/from-hub`,
-        {
-          hub_id: mcpHubId,
-          card_id: mcpCardId,
-          name: mcpName || undefined,
-          values,
-        },
-        { params: { owner_id: agent.owner_id } },
-      );
-      await reloadPreset(agent);
-      setHubMcpOpen(false);
-      message.success('MCP 已添加');
-    } catch (error) {
-      message.error(errorMessage(error));
-    }
-  };
-
   const removeMcp = async (name: string) => {
     if (!agent) return;
     try {
@@ -374,44 +383,6 @@ export function AgentConfigDrawer({
         { params: { owner_id: agent.owner_id } },
       );
       await reloadPreset(agent);
-    } catch (error) {
-      message.error(errorMessage(error));
-    }
-  };
-
-  const loadSkillHubs = async () => {
-    try {
-      const { data } = await api.get('/hub/skill');
-      setSkillHubs(data);
-    } catch (error) {
-      message.error(errorMessage(error));
-    }
-  };
-
-  const loadSkillCards = async (hubId: string) => {
-    try {
-      const { data } = await api.get(`/hub/skill/${hubId}/cards`);
-      setSkillCards(data.cards ?? []);
-    } catch (error) {
-      message.error(errorMessage(error));
-    }
-  };
-
-  const addHubSkill = async () => {
-    if (!agent || !skillHubId || !skillCardId) return;
-    try {
-      await api.post(
-        `/api/admin/agents/${agent.agent_id}/skills/from-hub`,
-        {
-          hub_id: skillHubId,
-          card_id: skillCardId,
-          name: skillName || skillCardId.split('/').pop() || skillCardId,
-        },
-        { params: { owner_id: agent.owner_id } },
-      );
-      await reloadPreset(agent);
-      setSkillHubOpen(false);
-      message.success('技能已添加');
     } catch (error) {
       message.error(errorMessage(error));
     }
@@ -470,6 +441,26 @@ export function AgentConfigDrawer({
       label: `${model.label}（${model.name}）`,
     }));
   };
+
+  const voiceOptions = (kind: 'tts' | 'asr' | 'realtime', credentialId?: string) => {
+    const provider = providerOf(credentialId);
+    return (provider ? voiceModels[`${kind}:${provider}`] ?? [] : []).map(
+      (model) => ({
+        value: model.name,
+        label: `${model.label}（${model.name}）`,
+      }),
+    );
+  };
+
+  // TTS models may publish an enum of preset voices; fall back to free
+  // text when the selected model does not.
+  const ttsVoiceOptions = (() => {
+    const provider = providerOf(ttsCredentialId);
+    const card = (provider ? voiceModels[`tts:${provider}`] ?? [] : []).find(
+      (model) => model.name === ttsModelName,
+    );
+    return card?.parameter_schema?.properties?.voice?.enum ?? [];
+  })();
 
   const mcpColumns: ColumnsType<Preset['mcps'][number]> = [
     { title: '名称', dataIndex: 'name' },
@@ -543,6 +534,25 @@ export function AgentConfigDrawer({
         <Tabs
           items={[
             {
+              key: 'basic',
+              label: '基本',
+              forceRender: true,
+              children: (
+                <>
+                  <Form.Item
+                    name="agent_name"
+                    label="名称"
+                    rules={[{ required: true, message: '请填写名称' }]}
+                  >
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name="system_prompt" label="系统提示词">
+                    <Input.TextArea rows={8} />
+                  </Form.Item>
+                </>
+              ),
+            },
+            {
               key: 'model',
               label: '模型',
               forceRender: true,
@@ -596,39 +606,99 @@ export function AgentConfigDrawer({
               children: (
                 <>
                   <Form.Item name="tts_credential_id" label="TTS 凭据">
-                    <Select allowClear options={credentialOptions} />
-                  </Form.Item>
-                  <Form.Item name="tts_type" label="TTS 提供方">
-                    <Input placeholder="openai_tts" />
+                    <Select
+                      allowClear
+                      options={credentialOptions}
+                      onChange={(value) =>
+                        void ensureVoiceModels('tts', providerOf(value))
+                      }
+                    />
                   </Form.Item>
                   <Form.Item name="tts_model" label="TTS 模型">
-                    <Input placeholder="tts-1" />
+                    <Select
+                      showSearch
+                      allowClear
+                      options={voiceOptions('tts', ttsCredentialId)}
+                      placeholder="请先选择 TTS 凭据"
+                    />
                   </Form.Item>
                   <Form.Item name="tts_voice" label="预设音色（可选）">
-                    <Input placeholder="alloy" />
+                    {ttsVoiceOptions.length ? (
+                      <Select
+                        allowClear
+                        options={ttsVoiceOptions.map((voice) => ({
+                          value: voice,
+                          label: voice,
+                        }))}
+                      />
+                    ) : (
+                      <Input placeholder="alloy" />
+                    )}
                   </Form.Item>
                   <Form.Item name="asr_credential_id" label="ASR 凭据">
-                    <Select allowClear options={credentialOptions} />
-                  </Form.Item>
-                  <Form.Item name="asr_type" label="ASR 提供方">
-                    <Input placeholder="openai_asr" />
+                    <Select
+                      allowClear
+                      options={credentialOptions}
+                      onChange={(value) =>
+                        void ensureVoiceModels('asr', providerOf(value))
+                      }
+                    />
                   </Form.Item>
                   <Form.Item name="asr_model" label="ASR 模型">
-                    <Input placeholder="whisper-1" />
+                    <Select
+                      showSearch
+                      allowClear
+                      options={voiceOptions('asr', asrCredentialId)}
+                      placeholder="请先选择 ASR 凭据"
+                    />
                   </Form.Item>
-                  <Form.Item name="realtime_credential_id" label="实时语音凭据">
-                    <Select allowClear options={credentialOptions} />
-                  </Form.Item>
-                  <Form.Item name="realtime_type" label="实时语音提供方">
-                    <Input placeholder="openai_realtime" />
+                  <Form.Item
+                    name="realtime_credential_id"
+                    label="实时语音凭据"
+                  >
+                    <Select
+                      allowClear
+                      options={credentialOptions}
+                      onChange={(value) =>
+                        void ensureVoiceModels('realtime', providerOf(value))
+                      }
+                    />
                   </Form.Item>
                   <Form.Item name="realtime_model" label="实时语音模型">
-                    <Input placeholder="gpt-4o-realtime-preview" />
+                    <Select
+                      showSearch
+                      allowClear
+                      options={voiceOptions(
+                        'realtime',
+                        realtimeCredentialId,
+                      )}
+                      placeholder="请先选择实时语音凭据"
+                    />
                   </Form.Item>
                   <Alert
                     type="warning"
                     showIcon
                     message="自定义语音档案属于管理员个人，不能共享给用户；这里只能使用预设音色。"
+                  />
+                </>
+              ),
+            },
+            {
+              key: 'mode',
+              label: '模式',
+              forceRender: true,
+              children: (
+                <>
+                  <Form.Item
+                    name="permission_mode"
+                    label="智能体模式（工具权限）"
+                  >
+                    <Select options={PERMISSION_MODES} />
+                  </Form.Item>
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="该模式会写入用户新建的会话，用户端不能修改。"
                   />
                 </>
               ),
@@ -663,12 +733,7 @@ export function AgentConfigDrawer({
                     >
                       手动配置
                     </Button>
-                    <Button
-                      onClick={() => {
-                        setHubMcpOpen(true);
-                        if (mcpHubs.length === 0) void loadMcpHubs();
-                      }}
-                    >
+                    <Button onClick={() => setHubBrowser('mcp')}>
                       从 MCP 源安装
                     </Button>
                   </Space>
@@ -702,12 +767,7 @@ export function AgentConfigDrawer({
                     >
                       <Button icon={<UploadOutlined />}>上传技能压缩包</Button>
                     </Upload>
-                    <Button
-                      onClick={() => {
-                        setSkillHubOpen(true);
-                        if (skillHubs.length === 0) void loadSkillHubs();
-                      }}
-                    >
+                    <Button onClick={() => setHubBrowser('skill')}>
                       从 ClawHub 安装
                     </Button>
                   </Space>
@@ -740,106 +800,26 @@ export function AgentConfigDrawer({
         />
       </Modal>
 
-      <Modal
-        title="从 MCP 源安装"
-        open={hubMcpOpen}
-        onOk={() => void addHubMcp()}
-        onCancel={() => setHubMcpOpen(false)}
-        width={680}
-      >
-        <Form layout="vertical">
-          <Form.Item label="MCP 源">
-            <Select
-              value={mcpHubId}
-              options={mcpHubs.map((hub) => ({
-                value: hub.hub_id,
-                label: hub.display_name,
-              }))}
-              onChange={(value) => {
-                setMcpHubId(value);
-                setMcpCardId(undefined);
-                void loadMcpCards(value);
-              }}
-            />
-          </Form.Item>
-          <Form.Item label="MCP">
-            <Select
-              value={mcpCardId}
-              options={mcpCards.map((card) => ({
-                value: card.id,
-                label: `${card.display_name ?? card.name}（${card.id}）`,
-              }))}
-              onChange={(value) => {
-                setMcpCardId(value);
-                const card = mcpCards.find((item) => item.id === value);
-                setMcpName(card?.name ?? '');
-              }}
-            />
-          </Form.Item>
-          {mcpCardId ? (
-            <Form.Item label="参数（JSON）">
-              <Input.TextArea
-                rows={5}
-                value={mcpValues}
-                onChange={(event) => setMcpValues(event.target.value)}
-                style={{ fontFamily: 'monospace' }}
-              />
-            </Form.Item>
-          ) : null}
-          <Form.Item label="名称（可选）">
-            <Input
-              value={mcpName}
-              onChange={(event) => setMcpName(event.target.value)}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      <Modal
-        title="从 ClawHub 安装技能"
-        open={skillHubOpen}
-        onOk={() => void addHubSkill()}
-        onCancel={() => setSkillHubOpen(false)}
-        width={680}
-      >
-        <Form layout="vertical">
-          <Form.Item label="技能源">
-            <Select
-              value={skillHubId}
-              options={skillHubs.map((hub) => ({
-                value: hub.hub_id,
-                label: hub.display_name,
-              }))}
-              onChange={(value) => {
-                setSkillHubId(value);
-                setSkillCardId(undefined);
-                void loadSkillCards(value);
-              }}
-            />
-          </Form.Item>
-          <Form.Item label="技能">
-            <Select
-              showSearch
-              value={skillCardId}
-              options={skillCards.map((card) => ({
-                value: card.id,
-                label: `${card.display_name ?? card.name}（${card.id}）`,
-              }))}
-              onChange={(value) => {
-                setSkillCardId(value);
-                const card = skillCards.find((item) => item.id === value);
-                setSkillName(card?.name ?? '');
-              }}
-            />
-          </Form.Item>
-          <Form.Item label="安装名称">
-            <Input
-              value={skillName}
-              onChange={(event) => setSkillName(event.target.value)}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+      <HubBrowser
+        open={hubBrowser === 'mcp'}
+        kind="mcp"
+        agent={agent}
+        presentNames={preset.mcps.map((mcp) => mcp.name)}
+        onClose={() => setHubBrowser(null)}
+        onInstalled={async () => {
+          if (agent) await reloadPreset(agent);
+        }}
+      />
+      <HubBrowser
+        open={hubBrowser === 'skill'}
+        kind="skill"
+        agent={agent}
+        presentNames={preset.skills.map((skill) => skill.name)}
+        onClose={() => setHubBrowser(null)}
+        onInstalled={async () => {
+          if (agent) await reloadPreset(agent);
+        }}
+      />
     </Drawer>
   );
 }
