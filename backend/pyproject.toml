@@ -3,7 +3,7 @@ name = "agent-platform-backend"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
-  "agentscope[storage-sql,storage-redis]>=2.0.12,<2.1",
+  "agentscope[storage-sql,storage-redis,vdb-qdrant]>=2.0.12,<2.1",
   "fastapi",
   "uvicorn[standard]",
   "apscheduler",

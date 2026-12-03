@@ -11,8 +11,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from agentscope.app import create_app
 from agentscope.app.hub import ClawSkillHub, GitHubMCPHub
 from agentscope.app.message_bus import InMemoryMessageBus, RedisMessageBus
+from agentscope.app.rag.knowledge_base_manager import CollectionPerKbManager
 from agentscope.app.storage import AsyncSQLAlchemyStorage
 from agentscope.app.workspace_manager import LocalWorkspaceManager
+from agentscope.rag import ApproxTokenChunker, QdrantStore
 
 from .access_policy import EnterpriseAccessPolicy
 from .config import Settings
@@ -57,10 +59,21 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     session_factory = create_session_factory(engine)
     storage = AsyncSQLAlchemyStorage(settings.database_url, create_tables=True)
 
+    # On-disk Qdrant keeps embeddings across restarts; one collection is
+    # allocated per knowledge base by CollectionPerKbManager.
+    vector_store = QdrantStore(
+        path=str(Path(settings.data_dir).resolve() / "qdrant"),
+    )
+
     app = create_app(
         storage=storage,
         message_bus=_create_bus(settings),
         workspace_manager=LocalWorkspaceManager(basedir=settings.workspace_dir),
+        knowledge_base_manager=CollectionPerKbManager(
+            storage=storage,
+            vector_store=vector_store,
+        ),
+        knowledge_chunkers=[ApproxTokenChunker],
         mcp_hubs=[GitHubMCPHub()],
         skill_hubs=[ClawSkillHub()],
         resource_access_policy=EnterpriseAccessPolicy(session_factory),

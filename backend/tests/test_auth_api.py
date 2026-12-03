@@ -68,3 +68,32 @@ async def test_forged_user_id_header_is_overridden(client):
         headers={**auth(token), "X-User-ID": "someone-else"},
     )
     assert response.status_code == 200
+
+
+async def test_knowledge_base_api_is_authenticated_and_admin_only(client):
+    # Previously this prefix was treated as a public client-side route, so
+    # the route saw no injected x-user-id and returned 422 instead of 401.
+    assert (await client.get("/knowledge_bases/")).status_code == 401
+
+    token = await login(client)
+    listed = await client.get("/knowledge_bases/", headers=auth(token))
+    assert listed.status_code == 200, listed.text
+
+    created = await client.post(
+        "/api/admin/users",
+        headers=auth(token),
+        json={
+            "username": "kb-user",
+            "password": "user12345",
+            "display_name": "KB User",
+        },
+    )
+    assert created.status_code == 201, created.text
+    user_token = await login(client, "kb-user", "user12345")
+
+    denied = await client.post(
+        "/knowledge_bases/",
+        headers=auth(user_token),
+        json={"name": "nope"},
+    )
+    assert denied.status_code == 403, denied.text

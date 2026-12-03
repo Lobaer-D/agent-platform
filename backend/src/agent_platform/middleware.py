@@ -31,6 +31,8 @@ API_PREFIXES = (
     "/skill",
     "/workspace",
     "/hub",
+    "/knowledge_bases",
+    "/voice-profile",
     "/schedule",
     "/sop",
 )
