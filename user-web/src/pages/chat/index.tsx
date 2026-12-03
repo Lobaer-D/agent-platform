@@ -178,8 +178,19 @@ const ChatPageInner = () => {
 	 */
 	const handleCreateSession = async () => {
 		if (!urlAgentId) return;
-		const res = await createPlatformSession(urlAgentId);
-		navigate(`/chat/${urlAgentId}/${res.session_id}`);
+		try {
+			const res = await createPlatformSession(urlAgentId);
+			// The platform endpoint is not backed by `useSessions().create`,
+			// so refresh the shared cache before navigating. Otherwise the
+			// redirect effect below doesn't see the new id in `sessions` and
+			// bounces the URL back to the previous session.
+			await refetchSessions();
+			navigate(`/chat/${urlAgentId}/${res.session_id}`);
+		} catch (error) {
+			// `client` already toasts the backend detail (including the
+			// "未配置默认模型" 409); nothing else to do here.
+			console.error(error);
+		}
 	};
 
 	const handleDeleteSession = async (sessionId: string) => {
