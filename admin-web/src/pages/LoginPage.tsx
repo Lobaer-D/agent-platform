@@ -19,7 +19,7 @@ export function LoginPage() {
         return;
       }
       signIn(data.access_token, data.user);
-      navigate('/users', { replace: true });
+      navigate('/', { replace: true });
     } catch (error) {
       message.error(errorMessage(error));
     } finally {

@@ -1,4 +1,6 @@
 import {
+  AuditOutlined,
+  DashboardOutlined,
   KeyOutlined,
   LogoutOutlined,
   RobotOutlined,
@@ -28,9 +30,11 @@ export function AdminLayout() {
           selectedKeys={[location.pathname]}
           onClick={({ key }) => navigate(key)}
           items={[
+            { key: '/', icon: <DashboardOutlined />, label: '概览' },
             { key: '/users', icon: <TeamOutlined />, label: '用户管理' },
             { key: '/agents', icon: <RobotOutlined />, label: '智能体' },
             { key: '/credentials', icon: <KeyOutlined />, label: '模型凭据' },
+            { key: '/audit', icon: <AuditOutlined />, label: '审计日志' },
           ]}
         />
       </Sider>

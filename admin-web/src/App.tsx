@@ -5,7 +5,9 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { AdminLayout } from './layouts/AdminLayout';
 import { AgentsPage } from './pages/AgentsPage';
+import { AuditPage } from './pages/AuditPage';
 import { CredentialsPage } from './pages/CredentialsPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 
@@ -29,10 +31,11 @@ export default function App() {
               </RequireAdmin>
             }
           >
-            <Route index element={<Navigate to="/users" replace />} />
+            <Route index element={<DashboardPage />} />
             <Route path="/users" element={<UsersPage />} />
             <Route path="/agents" element={<AgentsPage />} />
             <Route path="/credentials" element={<CredentialsPage />} />
+            <Route path="/audit" element={<AuditPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
