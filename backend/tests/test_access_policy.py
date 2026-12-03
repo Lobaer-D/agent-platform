@@ -1,0 +1,62 @@
+import uuid
+
+from agentscope.app.access import ResourceKind, ResourcePermission
+
+from agent_platform.access_policy import EnterpriseAccessPolicy
+from agent_platform.config import Settings
+from agent_platform.db import create_platform_engine, create_session_factory
+from agent_platform.models import (
+    AgentAssignment,
+    AgentSettings,
+    PlatformBase,
+    User,
+)
+
+
+async def _make_factory(tmp_path):
+    settings = Settings(database_url=f"sqlite+aiosqlite:///{tmp_path}/p.db")
+    engine = create_platform_engine(settings)
+    async with engine.begin() as conn:
+        await conn.run_sync(PlatformBase.metadata.create_all)
+    return engine, create_session_factory(engine)
+
+
+async def test_policy_shares_agents_and_their_credentials(tmp_path):
+    engine, factory = await _make_factory(tmp_path)
+    admin_id, user_id = uuid.uuid4().hex, uuid.uuid4().hex
+    async with factory() as s:
+        s.add_all(
+            [
+                User(id=admin_id, username="admin", password_hash="x", role="admin"),
+                User(id=user_id, username="alice", password_hash="x", role="user"),
+                AgentAssignment(
+                    id=uuid.uuid4().hex,
+                    user_id=user_id,
+                    owner_id=admin_id,
+                    agent_id="agent-1",
+                ),
+                AgentSettings(
+                    owner_id=admin_id,
+                    agent_id="agent-1",
+                    chat_model_config={
+                        "type": "openai_credential",
+                        "credential_id": "cred-1",
+                        "model": "gpt-4o-mini",
+                        "model_class": "",
+                        "parameters": {},
+                    },
+                ),
+            ]
+        )
+        await s.commit()
+
+    policy = EnterpriseAccessPolicy(factory)
+    agents = await policy.list_accessible(user_id, ResourceKind.AGENT, None)
+    assert [(r.owner_id, r.resource_id) for r in agents] == [(admin_id, "agent-1")]
+    assert agents[0].permission == ResourcePermission.READ
+
+    creds = await policy.list_accessible(user_id, ResourceKind.CREDENTIAL, None)
+    assert [(r.owner_id, r.resource_id) for r in creds] == [(admin_id, "cred-1")]
+
+    assert await policy.list_accessible("other", ResourceKind.AGENT, None) == []
+    await engine.dispose()
