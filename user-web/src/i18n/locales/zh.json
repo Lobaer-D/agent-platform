@@ -359,6 +359,20 @@
 			"emptyHasAgent": "创建会话开始对话。",
 			"today": "今天",
 			"earlier": "更早"
+		},
+		"space": {
+			"label": "空间",
+			"newSpace": "新建空间",
+			"newSession": "新建会话",
+			"defaultName": "新空间",
+			"legacy": "历史会话",
+			"empty": "还没有空间",
+			"deleteTitle": "删除空间",
+			"deleteDescription": "空间「{{name}}」将被删除，且不可恢复。",
+			"renameTitle": "重命名空间",
+			"renameDescription": "输入新的空间名称。",
+			"nameLabel": "空间名称",
+			"namePlaceholder": "例如：河北项目"
 		}
 	},
 	"dialog-agent-create": {

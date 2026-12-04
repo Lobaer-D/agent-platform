@@ -359,6 +359,20 @@
 			"emptyHasAgent": "Create a session to start chatting.",
 			"today": "Today",
 			"earlier": "Earlier"
+		},
+		"space": {
+			"label": "Spaces",
+			"newSpace": "New space",
+			"newSession": "New session",
+			"defaultName": "New space",
+			"legacy": "Previous sessions",
+			"empty": "No spaces yet",
+			"deleteTitle": "Delete space",
+			"deleteDescription": "Space \"{{name}}\" will be deleted permanently.",
+			"renameTitle": "Rename space",
+			"renameDescription": "Enter a new space name.",
+			"nameLabel": "Space name",
+			"namePlaceholder": "e.g. Hebei project"
 		}
 	},
 	"dialog-agent-create": {
