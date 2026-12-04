@@ -18,28 +18,53 @@ def is_valid_space_id(space_id: str) -> bool:
     return bool(SPACE_ID_RE.fullmatch(space_id))
 
 
-def space_dir(settings: Settings, space_id: str) -> Path:
-    """Absolute path of a space's workspace directory."""
-    if not is_valid_space_id(space_id):
+def _is_safe_component(value: str) -> bool:
+    return (
+        bool(value)
+        and value not in (".", "..")
+        and "\x00" not in value
+        and "/" not in value
+        and "\\" not in value
+        and Path(value).name == value
+    )
+
+
+def space_dir(settings: Settings, user_id: str, space_id: str) -> Path:
+    """Absolute path of a user's space workspace directory."""
+    if not is_valid_space_id(space_id) or not _is_safe_component(user_id):
         raise ValueError(f"Invalid space id: {space_id!r}")
-    return Path(settings.workspace_dir).resolve() / space_id
+    return Path(settings.workspace_dir).resolve() / user_id / space_id
 
 
-def has_user_files(settings: Settings, space_id: str) -> bool:
+def _space_roots(settings: Settings, user_id: str, space_id: str) -> tuple[Path, Path]:
+    """Current user-level root plus the pre-upgrade top-level root."""
+    return (
+        space_dir(settings, user_id, space_id),
+        Path(settings.workspace_dir).resolve() / space_id,
+    )
+
+
+def has_user_files(settings: Settings, user_id: str, space_id: str) -> bool:
     """Whether the space root holds anything outside system directories."""
-    root = space_dir(settings, space_id)
-    if not root.is_dir():
-        return False
-    for entry in root.iterdir():
-        if entry.name in _INTERNAL_ROOTS:
+    for root in _space_roots(settings, user_id, space_id):
+        if not root.is_dir():
             continue
-        if entry.name.startswith(".skill-staging-"):
-            continue
-        return True
+        for entry in root.iterdir():
+            if entry.name in _INTERNAL_ROOTS:
+                continue
+            if entry.name.startswith(".skill-staging-"):
+                continue
+            return True
     return False
 
 
-async def remove_space_dir(manager, settings: Settings, space_id: str) -> None:
+async def remove_space_dir(
+    manager,
+    settings: Settings,
+    user_id: str,
+    space_id: str,
+) -> None:
     """Close any cached workspace and delete its directory."""
     await manager.close(space_id)
-    shutil.rmtree(space_dir(settings, space_id), ignore_errors=True)
+    for root in _space_roots(settings, user_id, space_id):
+        shutil.rmtree(root, ignore_errors=True)

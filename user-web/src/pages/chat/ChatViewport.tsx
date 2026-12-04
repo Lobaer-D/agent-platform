@@ -1264,7 +1264,6 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 									loading={messagesLoading}
 									agentId={agentId}
 									sessionId={sessionId}
-									cwd={view?.session.config.cwd ?? null}
 									git={workspaceStatus?.git ?? null}
 									onRefreshGit={refetchWorkspaceStatus}
 									phase={phase}

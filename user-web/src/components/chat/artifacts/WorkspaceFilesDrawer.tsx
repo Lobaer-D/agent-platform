@@ -1,5 +1,4 @@
 import {
-	ArrowRight,
 	ArrowUp,
 	ChevronRight,
 	FileText,
@@ -24,7 +23,6 @@ import { ApiError } from '@/api/client';
 import type { DirectoryListing } from '@/api/types';
 import { workspaceApi } from '@/api/workspace';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
 	Sheet,
 	SheetClose,
@@ -38,7 +36,6 @@ import { useTranslation } from '@/i18n/useI18n';
 interface Props {
 	agentId: string;
 	sessionId: string;
-	initialPath: string;
 	onClose: () => void;
 	onReference: (path: string) => void;
 	referenceDisabled?: boolean;
@@ -49,15 +46,17 @@ interface Props {
 export function WorkspaceFilesDrawer({
 	agentId,
 	sessionId,
-	initialPath,
 	onClose,
 	onReference,
 	referenceDisabled,
 	fileChanges,
 }: Props) {
 	const { t, i18n } = useTranslation();
-	const [request, setRequest] = useState({ path: initialPath, revision: 0, background: false });
-	const [pathInput, setPathInput] = useState(initialPath);
+	// The drawer opens at the workspace the platform assigned to this
+	// session: a temporary session sees its own workspace, a space session
+	// sees the whole space. Browsing upwards stops at the user's directory.
+	const [request, setRequest] = useState({ path: '', revision: 0, background: false });
+	const [userRoot, setUserRoot] = useState<string | null>(null);
 	const [listing, setListing] = useState<DirectoryListing | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<'directoryMissing' | 'directoryError' | null>(null);
@@ -70,6 +69,20 @@ export function WorkspaceFilesDrawer({
 	const referencing = useRef(false);
 	const guard = useFileLeaveGuard();
 	const previousChanges = useRef(fileChanges);
+
+	useEffect(() => {
+		const controller = new AbortController();
+		void workspaceApi
+			.userRoot({ signal: controller.signal })
+			.then((next) => {
+				if (!controller.signal.aborted) setUserRoot(next.path);
+			})
+			.catch(() => {
+				// The top-level boundary is a nicety; the server still
+				// enforces it on every request.
+			});
+		return () => controller.abort();
+	}, []);
 
 	const refreshDirectory = useEffectEvent((previous: FileChanges) => {
 		if (
@@ -102,7 +115,6 @@ export function WorkspaceFilesDrawer({
 			.then((next) => {
 				if (controller.signal.aborted) return;
 				setListing(next);
-				if (!request.background) setPathInput(next.path);
 			})
 			.catch((cause: unknown) => {
 				if (controller.signal.aborted) return;
@@ -150,11 +162,15 @@ export function WorkspaceFilesDrawer({
 	const navigate = (path: string) => {
 		scrollPosition.current = 0;
 		lastFile.current = null;
-		setPathInput(path);
 		setListing(null);
 		setLoading(true);
 		setRequest((current) => ({ path, revision: current.revision + 1, background: false }));
 	};
+	const atTop = listing !== null && userRoot !== null && listing.path === userRoot;
+	const relativePath =
+		listing && userRoot && listing.path !== userRoot
+			? listing.path.slice(userRoot.length).replace(/^[\\/]+/, '')
+			: '';
 	const refresh = () => {
 		setRequest((current) => ({
 			path: listing?.path ?? current.path,
@@ -224,36 +240,17 @@ export function WorkspaceFilesDrawer({
 								</SheetClose>
 							</div>
 							<SheetDescription>{t('artifacts.browseDescription')}</SheetDescription>
-							<form
-								className="mt-2 flex items-center gap-2"
-								onSubmit={(event) => {
-									event.preventDefault();
-									navigate(pathInput);
-								}}
+							<p
+								className="mt-2 truncate font-mono text-xs text-muted-foreground"
+								title={listing?.path}
 							>
-								<Input
-									aria-label={t('artifacts.directoryPath')}
-									value={pathInput}
-									onChange={(event) => setPathInput(event.target.value)}
-									placeholder={t('artifacts.directoryPath')}
-									className="font-mono"
-									autoComplete="off"
-									spellCheck={false}
-								/>
-								<Button
-									type="submit"
-									variant="outline"
-									size="icon"
-									aria-label={t('artifacts.goToPath')}
-								>
-									<ArrowRight />
-								</Button>
-							</form>
+								{relativePath || '/'}
+							</p>
 							<div className="flex flex-wrap items-center gap-1">
 								<Button
 									variant="ghost"
 									size="sm"
-									disabled={!listing || loading}
+									disabled={!listing || loading || atTop}
 									onClick={() => {
 										if (listing)
 											navigate(workspaceChildPath(listing.path, '..'));
@@ -265,7 +262,7 @@ export function WorkspaceFilesDrawer({
 								<Button
 									variant="ghost"
 									size="sm"
-									onClick={() => navigate(initialPath)}
+									onClick={() => navigate('')}
 								>
 									<Home />
 									{t('artifacts.workingDirectory')}

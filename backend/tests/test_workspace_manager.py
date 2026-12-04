@@ -9,7 +9,7 @@ from agent_platform.workspace_manager import (
 )
 
 
-async def test_workdir_is_keyed_by_workspace_id(tmp_path):
+async def test_workdir_is_keyed_by_user_and_workspace_id(tmp_path):
     manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
     workspace_id = "a" * 32
 
@@ -20,8 +20,11 @@ async def test_workdir_is_keyed_by_workspace_id(tmp_path):
         workspace_id,
     )
 
-    assert Path(ws.workdir).resolve() == (tmp_path / workspace_id).resolve()
-    assert (tmp_path / workspace_id).is_dir()
+    assert Path(ws.workdir).resolve() == (
+        tmp_path / "user-1" / workspace_id
+    ).resolve()
+    assert (tmp_path / "user-1" / workspace_id).is_dir()
+    assert not (tmp_path / workspace_id).exists()
     assert not (tmp_path / "agent-1").exists()
     await manager.close(workspace_id)
 
@@ -45,10 +48,10 @@ async def test_temporary_workspace_lives_under_default_dir(tmp_path):
     second = await manager.get_workspace("u", "agent", "s2", "tmp_" + "e" * 32)
 
     assert Path(first.workdir).resolve() == (
-        tmp_path / DEFAULT_WORKSPACE_DIR / ("d" * 32)
+        tmp_path / "u" / DEFAULT_WORKSPACE_DIR / ("d" * 32)
     ).resolve()
     assert Path(second.workdir).resolve() == (
-        tmp_path / DEFAULT_WORKSPACE_DIR / ("e" * 32)
+        tmp_path / "u" / DEFAULT_WORKSPACE_DIR / ("e" * 32)
     ).resolve()
     assert first is not second
     assert Path(first.workdir) != Path(second.workdir)
@@ -57,6 +60,43 @@ async def test_temporary_workspace_lives_under_default_dir(tmp_path):
 
     await manager.close("tmp_" + "d" * 32)
     await manager.close("tmp_" + "e" * 32)
+
+
+def test_users_get_separate_directories(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    workspace_id = "b" * 32
+
+    # Workspace ids are globally unique in the platform (space primary
+    # keys, session-based temp ids), but the directory layout still puts
+    # each user's copy under their own directory.
+    first = Path(manager.workspace_dir("user-1", workspace_id)).resolve()
+    second = Path(manager.workspace_dir("user-2", workspace_id)).resolve()
+
+    assert first == (tmp_path / "user-1" / workspace_id).resolve()
+    assert second == (tmp_path / "user-2" / workspace_id).resolve()
+    assert first != second
+    assert Path(manager.user_root_dir("user-1")).resolve() != Path(
+        manager.user_root_dir("user-2")
+    ).resolve()
+
+
+async def test_legacy_workspace_directory_is_migrated_under_the_user(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    workspace_id = "c" * 32
+    legacy = tmp_path / workspace_id
+    legacy.mkdir()
+    (legacy / "kept.txt").write_text("hello", encoding="utf-8")
+
+    ws = await manager.get_workspace("user-1", "agent", "s1", workspace_id)
+
+    assert Path(ws.workdir).resolve() == (
+        tmp_path / "user-1" / workspace_id
+    ).resolve()
+    assert (tmp_path / "user-1" / workspace_id / "kept.txt").read_text(
+        encoding="utf-8"
+    ) == "hello"
+    assert not legacy.exists()
+    await manager.close(workspace_id)
 
 
 @pytest.mark.parametrize(

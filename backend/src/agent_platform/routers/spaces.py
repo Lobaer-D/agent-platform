@@ -112,11 +112,14 @@ async def list_spaces(
             if (
                 count == 0
                 and utcnow() - space.created_at >= AUTO_CLEANUP_GRACE
-                and not has_user_files(request.app.state.settings, space.id)
+                and not has_user_files(
+                    request.app.state.settings, user["id"], space.id
+                )
             ):
                 await remove_space_dir(
                     request.app.state.workspace_manager,
                     request.app.state.settings,
+                    user["id"],
                     space.id,
                 )
                 await session.delete(space)
@@ -147,10 +150,11 @@ async def create_space(
     session.add(space)
     await session.commit()
     # 空间是独立工作区；创建时就落好目录，首个会话不必再等待初始化。
-    space_dir(request.app.state.settings, space.id).mkdir(
-        parents=True,
-        exist_ok=True,
-    )
+    space_dir(
+        request.app.state.settings,
+        user["id"],
+        space.id,
+    ).mkdir(parents=True, exist_ok=True)
     return _space_out(space, 0, space.updated_at)
 
 
@@ -196,7 +200,7 @@ async def delete_space(
             status_code=409,
             detail="空间下还有会话，请先删除会话。",
         )
-    if has_user_files(request.app.state.settings, space.id):
+    if has_user_files(request.app.state.settings, user["id"], space.id):
         raise HTTPException(
             status_code=409,
             detail="空间下还有文件，请先清理文件。",
@@ -204,6 +208,7 @@ async def delete_space(
     await remove_space_dir(
         request.app.state.workspace_manager,
         request.app.state.settings,
+        user["id"],
         space.id,
     )
     await session.delete(space)

@@ -1,32 +1,35 @@
 """平台使用的工作区管理器。
 
-上游 ``LocalWorkspaceManager`` 只用 ``agent_id`` 推导工作目录
-(``os.path.join(basedir, agent_id)``)。平台按 ``workspace_id`` 隔离，
-因此这里把 ``workspace_id`` 作为 ``agent_id`` 传给上游即可，无需复制
-上游的内部缓存/重建逻辑。
+工作区按 ``basedir/<用户>/<空间或临时会话>`` 落盘，用户之间互不可见，
+同一用户的不同空间/临时会话也各有独立目录。上游
+``LocalWorkspaceManager`` 只用 ``agent_id`` 推导工作目录
+(``os.path.join(basedir, agent_id)``)，因此这里把用户内的相对路径作为
+``agent_id`` 传给上游，无需复制上游的缓存/重建逻辑。
 
 升级 agentscope 后需要对照复核本文件。
 """
 
+import logging
 import os
 
 from agentscope.app.workspace_manager import LocalWorkspaceManager
 from agentscope.workspace import LocalWorkspace
 
+logger = logging.getLogger(__name__)
+
 #: 临时会话的 ``workspace_id`` 前缀。临时会话不建 ``PlatformSpace``，
-#: 也不在 ``basedir`` 下单独建目录，而是落在默认目录下的会话子目录。
+#: 而是落在用户默认目录下的会话子目录。
 TEMPORARY_WORKSPACE_PREFIX = "tmp_"
 
-#: 临时会话共享的默认目录名（``basedir/_default/<会话>/``）。
+#: 临时会话共享的默认目录名（``basedir/<用户>/_default/<会话>/``）。
 DEFAULT_WORKSPACE_DIR = "_default"
 
 
 class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
-    """工作目录按 ``workspace_id`` 划分的本地工作区管理器。
+    """用户目录下的空间/临时会话工作区管理器。
 
     ``self._basedir`` 是上游 ``LocalWorkspaceManager`` 的私有属性（在
-    agentscope 2.0.x 中稳定存在），这里只用来做路径包含性校验，不参与
-    目录推导本身。
+    agentscope 2.0.x 中稳定存在），这里只用来做路径推导与包含性校验。
     """
 
     def _validate_directory_name(self, value: str) -> None:
@@ -61,15 +64,61 @@ class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
         if not contained or candidate == root:
             raise ValueError(f"Invalid workspace id: {'/'.join(parts)!r}")
 
-    def _validate_workspace_id(self, workspace_id: str) -> None:
-        """校验空间（以及临时会话）的 ``workspace_id``。"""
+    def _workspace_parts(
+        self,
+        user_id: str,
+        workspace_id: str,
+    ) -> tuple[str, ...]:
+        """``workspace_id`` 在用户目录下的相对分量（先校验再拆分）。"""
         if workspace_id.startswith(TEMPORARY_WORKSPACE_PREFIX):
-            self._validate_workspace_path(
+            parts = (
+                user_id,
                 DEFAULT_WORKSPACE_DIR,
                 workspace_id[len(TEMPORARY_WORKSPACE_PREFIX) :],
             )
+        else:
+            parts = (user_id, workspace_id)
+        self._validate_workspace_path(*parts)
+        return parts
+
+    def user_root_dir(self, user_id: str) -> str:
+        """用户可浏览的顶层目录，不触发工作区初始化。"""
+        self._validate_directory_name(user_id)
+        return os.path.join(self._basedir, user_id)
+
+    def workspace_dir(self, user_id: str, workspace_id: str) -> str:
+        """``workspace_id`` 对应的绝对目录，不触发工作区初始化。"""
+        return os.path.join(self._basedir, *self._workspace_parts(user_id, workspace_id))
+
+    def _legacy_dir(self, workspace_id: str) -> str | None:
+        """升级前的目录位置：``basedir/<workspace_id>`` 或 ``basedir/_default/<会话>``。"""
+        if workspace_id.startswith(TEMPORARY_WORKSPACE_PREFIX):
+            key = workspace_id[len(TEMPORARY_WORKSPACE_PREFIX) :]
+            if not key:
+                return None
+            return os.path.join(self._basedir, DEFAULT_WORKSPACE_DIR, key)
+        return os.path.join(self._basedir, workspace_id)
+
+    def _migrate_legacy_dir(self, user_id: str, workspace_id: str) -> None:
+        """把升级前落盘的工作区移入用户目录，保留已有文件。"""
+        try:
+            target = self.workspace_dir(user_id, workspace_id)
+        except ValueError:
             return
-        self._validate_workspace_path(workspace_id)
+        legacy = self._legacy_dir(workspace_id)
+        if legacy is None or os.path.exists(target) or not os.path.isdir(legacy):
+            return
+        try:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            os.replace(legacy, target)
+        except OSError:
+            logger.warning(
+                "Failed to migrate workspace %s from %s to %s",
+                workspace_id,
+                legacy,
+                target,
+                exc_info=True,
+            )
 
     async def get_workspace(
         self,
@@ -81,9 +130,9 @@ class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
         """返回已初始化的空间工作区。
 
         ``workspace_id`` 被作为上游的 ``agent_id`` 传入，因为它是上游
-        唯一的工作目录输入，从而不同空间在磁盘上互不重叠。临时会话
-        （``tmp_`` 前缀）没有独立空间目录，而是映射到
-        ``basedir/_default/<会话>/``，和其他临时会话互不可见。
+        唯一的工作目录输入，从而不同空间/临时会话在磁盘上互不重叠。
+        临时会话（``tmp_`` 前缀）映射到
+        ``basedir/<用户>/_default/<会话>/``，和其他临时会话互不可见。
         """
         if not workspace_id:
             workspace_id = await self.assign_workspace_id(
@@ -91,15 +140,9 @@ class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
                 agent_id=agent_id,
                 session_id="",
             )
-        self._validate_workspace_id(workspace_id)
-        if workspace_id.startswith(TEMPORARY_WORKSPACE_PREFIX):
-            # 上游只用 agent_id 推导 workdir，因此把嵌套路径传给它。
-            workdir_name = os.path.join(
-                DEFAULT_WORKSPACE_DIR,
-                workspace_id[len(TEMPORARY_WORKSPACE_PREFIX) :],
-            )
-        else:
-            workdir_name = workspace_id
+        self._migrate_legacy_dir(user_id, workspace_id)
+        # 上游只用 agent_id 推导 workdir，因此把用户内相对路径交给它。
+        workdir_name = os.path.join(*self._workspace_parts(user_id, workspace_id))
         return await super().get_workspace(
             user_id=user_id,
             agent_id=workdir_name,

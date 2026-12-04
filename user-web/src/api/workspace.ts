@@ -111,6 +111,13 @@ export interface FileEditAccess {
 }
 
 export const workspaceApi = {
+	/** The top directory a user may browse: their own workspace area. */
+	userRoot: (options?: { signal?: AbortSignal }) =>
+		client.get<{ path: string }>('/api/workspace/root', undefined, {
+			...options,
+			silent: true,
+		}),
+
 	files: {
 		editAccess: (agentId: string, sessionId: string, path: string, signal: AbortSignal) =>
 			client.get<FileEditAccess>(

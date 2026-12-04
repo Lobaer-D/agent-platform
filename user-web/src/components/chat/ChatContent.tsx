@@ -156,9 +156,7 @@ interface ChatContentProps {
 	agentId: string | null;
 	/** The open session. */
 	sessionId: string | null;
-	/** Current working directory, relative to the workspace root. */
-	cwd: string | null;
-	/** Git state of {@link cwd}; `null` hides the branch badge entirely. */
+	/** Git state of the workspace root; `null` hides the branch badge entirely. */
 	git?: GitStatus | null;
 	/** Re-reads the git state, since nothing polls for it. */
 	onRefreshGit?: () => void | Promise<void>;
@@ -207,7 +205,6 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 	fileProcessor,
 	agentId,
 	sessionId,
-	cwd,
 	git,
 	onRefreshGit,
 }) => {
@@ -346,7 +343,6 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 						key={scope}
 						agentId={agentId}
 						sessionId={sessionId}
-						initialPath={cwd ?? ''}
 						fileChanges={fileChanges}
 						onClose={() => setFileView(null)}
 						referenceDisabled={disabled}

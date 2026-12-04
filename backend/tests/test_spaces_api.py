@@ -48,7 +48,7 @@ async def _setup(client, app, username: str = "bob"):
 
 
 async def test_create_list_rename_delete_space(client, app):
-    _, token, _, agent_id = await _setup(client, app)
+    _, token, user_id, agent_id = await _setup(client, app)
 
     created = await client.post(
         f"/api/agents/{agent_id}/spaces",
@@ -60,7 +60,7 @@ async def test_create_list_rename_delete_space(client, app):
     assert space["name"] == "项目 A"
     assert space["session_count"] == 0
     assert space["auto_created"] is False
-    assert space_dir(app.state.settings, space["id"]).is_dir()
+    assert space_dir(app.state.settings, user_id, space["id"]).is_dir()
 
     listed = await client.get(
         f"/api/agents/{agent_id}/spaces",
@@ -91,7 +91,7 @@ async def test_create_list_rename_delete_space(client, app):
 
 
 async def test_delete_space_with_files_is_rejected(client, app):
-    _, token, _, agent_id = await _setup(client, app)
+    _, token, user_id, agent_id = await _setup(client, app)
     space = (
         await client.post(
             f"/api/agents/{agent_id}/spaces",
@@ -100,7 +100,7 @@ async def test_delete_space_with_files_is_rejected(client, app):
         )
     ).json()
 
-    root = space_dir(app.state.settings, space["id"])
+    root = space_dir(app.state.settings, user_id, space["id"])
     root.mkdir(parents=True, exist_ok=True)
     (root / "notes.txt").write_text("hello", encoding="utf-8")
 
@@ -230,7 +230,7 @@ async def test_create_session_in_explicit_space(client, app):
     records = await app.state.storage.list_sessions(user_id, agent_id)
     record = next(r for r in records if r.id == body["session_id"])
     assert record.config.workspace_id == space["id"]
-    assert space_dir(app.state.settings, space["id"]).is_dir()
+    assert space_dir(app.state.settings, user_id, space["id"]).is_dir()
 
 
 async def test_create_session_without_space_is_temporary_and_isolated(
@@ -263,12 +263,123 @@ async def test_create_session_without_space_is_temporary_and_isolated(
         body["session_id"],
         workspace_id,
     )
-    default_dir = Path(app.state.settings.workspace_dir) / "_default"
+    default_dir = Path(app.state.settings.workspace_dir) / user_id / "_default"
     assert Path(workspace.workdir).resolve() == (
         default_dir / body["session_id"]
     ).resolve()
     assert Path(workspace.workdir).is_dir()
-    assert not (Path(app.state.settings.workspace_dir) / workspace_id).exists()
+    assert not (
+        Path(app.state.settings.workspace_dir) / user_id / workspace_id
+    ).exists()
+
+
+async def test_file_browsing_is_confined_to_the_user_directory(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+    created = (await _create_session(client, token, agent_id)).json()
+    params = {"agent_id": agent_id, "session_id": created["session_id"]}
+
+    root = await client.get(
+        "/workspace/directories",
+        headers=auth(token),
+        params=params,
+    )
+    assert root.status_code == 200, root.text
+    root_path = Path(root.json()["path"])
+    workspace_root = Path(app.state.settings.workspace_dir)
+    user_root = workspace_root / user_id
+    assert root_path.resolve() == (
+        user_root / "_default" / created["session_id"]
+    ).resolve()
+
+    # Browsing up to the user's own directory is allowed.
+    for path in ("..", str(root_path.parent), str(user_root)):
+        allowed = await client.get(
+            "/workspace/directories",
+            headers=auth(token),
+            params={**params, "path": path},
+        )
+        assert allowed.status_code == 200, (path, allowed.text)
+
+    # Anything above the user directory is denied.
+    for escape in (
+        "../../..",
+        str(user_root.parent),
+        str(Path.home()),
+    ):
+        denied = await client.get(
+            "/workspace/directories",
+            headers=auth(token),
+            params={**params, "path": escape},
+        )
+        assert denied.status_code == 403, (escape, denied.text)
+
+    denied_read = await client.get(
+        "/workspace/files",
+        headers=auth(token),
+        params={**params, "path": "../../../../outside.txt"},
+    )
+    assert denied_read.status_code == 403, denied_read.text
+
+    # A sibling workspace of the same user is reachable...
+    space = (
+        await client.post(
+            f"/api/agents/{agent_id}/spaces",
+            headers=auth(token),
+            json={"name": "兄弟空间"},
+        )
+    ).json()
+    sibling = await client.get(
+        "/workspace/directories",
+        headers=auth(token),
+        params={
+            **params,
+            "path": str(space_dir(app.state.settings, user_id, space["id"])),
+        },
+    )
+    assert sibling.status_code == 200, sibling.text
+
+    # ...but another user's directory is not.
+    _, carol_id, _ = await _add_user(client, app, "carol", agent_id)
+    denied_user = await client.get(
+        "/workspace/directories",
+        headers=auth(token),
+        params={**params, "path": str(workspace_root / carol_id)},
+    )
+    assert denied_user.status_code == 403, denied_user.text
+
+
+async def test_space_sessions_share_the_space_workspace(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+    space = (
+        await client.post(
+            f"/api/agents/{agent_id}/spaces",
+            headers=auth(token),
+            json={"name": "共享空间"},
+        )
+    ).json()
+    first = (
+        await _create_session(client, token, agent_id, space["id"])
+    ).json()
+    second = (
+        await _create_session(client, token, agent_id, space["id"])
+    ).json()
+
+    (space_dir(app.state.settings, user_id, space["id"]) / "shared.txt").write_text(
+        "hello", encoding="utf-8"
+    )
+
+    for created in (first, second):
+        listing = await client.get(
+            "/workspace/directories",
+            headers=auth(token),
+            params={
+                "agent_id": agent_id,
+                "session_id": created["session_id"],
+            },
+        )
+        assert listing.status_code == 200, listing.text
+        names = {entry["name"] for entry in listing.json()["entries"]}
+        assert "shared.txt" in names
 
 
 async def test_temporary_sessions_do_not_share_workspace(client, app):

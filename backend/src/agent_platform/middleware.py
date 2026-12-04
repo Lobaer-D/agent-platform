@@ -1,6 +1,8 @@
 import asyncio
 import json
+import os
 from typing import Any, Callable
+from urllib.parse import parse_qs
 
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -93,6 +95,16 @@ def _is_spa_navigation(scope: dict, path: str, method: str) -> bool:
 #: Fields a non-admin may change on their own session. Everything else
 #: comes from the admin preset and must not be edited by users.
 USER_SESSION_PATCH_FIELDS = {"name"}
+
+#: AgentScope file-browsing endpoints accept paths outside the workspace
+#: root. Users may browse their own workspaces but nothing outside their
+#: user-level directory, so escaping ``path`` values are rejected here.
+WORKSPACE_FILE_ENDPOINTS = {
+    "/workspace/directories",
+    "/workspace/files",
+    "/workspace/files/text",
+    "/workspace/files/download-token",
+}
 
 
 async def _buffer_json_body(
@@ -188,6 +200,48 @@ class AuthMiddleware:
         self._cache[user_id] = (now + 60.0, value)
         return value
 
+    async def _workspace_path_allowed(self, scope, user: dict) -> bool:
+        """Whether a file request's ``path`` stays inside its workspace."""
+        query = parse_qs(
+            scope.get("query_string", b"").decode("latin-1"),
+            keep_blank_values=True,
+        )
+        path_value = (query.get("path") or [""])[0]
+        if not path_value:
+            return True
+        agent_id = (query.get("agent_id") or [""])[0]
+        session_id = (query.get("session_id") or [""])[0]
+        if not agent_id or not session_id:
+            return False
+
+        app = scope.get("app")
+        state = getattr(app, "state", None)
+        storage = getattr(state, "storage", None)
+        manager = getattr(state, "workspace_manager", None)
+        if storage is None or manager is None:
+            # Cannot resolve the root; let the upstream route answer.
+            return True
+        record = await storage.get_session(user["id"], agent_id, session_id)
+        if record is None or not record.config.workspace_id:
+            # Missing sessions and unbound workspaces are upstream concerns.
+            return True
+        try:
+            user_root = os.path.realpath(manager.user_root_dir(user["id"]))
+            workspace_root = os.path.realpath(
+                manager.workspace_dir(user["id"], record.config.workspace_id)
+            )
+        except ValueError:
+            return False
+        candidate = os.path.realpath(
+            path_value
+            if os.path.isabs(path_value)
+            else os.path.join(workspace_root, path_value)
+        )
+        try:
+            return os.path.commonpath([user_root, candidate]) == user_root
+        except ValueError:  # different drives on Windows
+            return False
+
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
@@ -261,6 +315,17 @@ class AuthMiddleware:
                     403,
                     "用户不能指定工作空间。",
                 )
+
+        if path in WORKSPACE_FILE_ENDPOINTS and not await self._workspace_path_allowed(
+            scope, user
+        ):
+            return await self._deny(
+                scope,
+                receive,
+                send,
+                403,
+                "不能访问工作区外的文件。",
+            )
 
         scope.setdefault("state", {})["user"] = user
         headers = [
