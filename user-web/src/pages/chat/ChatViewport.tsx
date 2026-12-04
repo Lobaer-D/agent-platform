@@ -1016,29 +1016,6 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 	 *
 	 * @param mode - New permission mode (e.g. `default`, `explore`).
 	 */
-	/**
-	 * Persist a new working directory.
-	 *
-	 * The displayed directory comes from the session list cache.
-	 *
-	 * @param next - Directory relative to the workspace root, or `null`
-	 *   for the root itself.
-	 */
-	const handleCwdChange = async (next: string | null) => {
-		// Bypasses `patchConfig`: the dialog shows the failure inline and
-		// stays open on it, so the toast would be a duplicate and the
-		// swallowed rejection would let the dialog close as if it worked.
-		if (!sessionId || !agentId) return;
-		const write = Symbol();
-		configWrite.current = write;
-		setConfigPending(true);
-		try {
-			await updateSession(sessionId, { cwd: next }, { silent: true });
-		} finally {
-			if (configWrite.current === write) setConfigPending(false);
-		}
-	};
-
 	const handlePermissionModeChange = async (mode: string) => {
 		await patchConfig({ permission_mode: mode as PermissionMode }, () =>
 			setSelectedPermissionMode(mode),
@@ -1288,7 +1265,6 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 									agentId={agentId}
 									sessionId={sessionId}
 									cwd={view?.session.config.cwd ?? null}
-									onCwdChange={handleCwdChange}
 									git={workspaceStatus?.git ?? null}
 									onRefreshGit={refetchWorkspaceStatus}
 									phase={phase}

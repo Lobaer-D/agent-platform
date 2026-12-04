@@ -27,7 +27,6 @@ import { ManualClientToolCard } from '@/components/chat/ManualClientToolCard';
 import { QueuedMessages } from '@/components/chat/QueuedMessages.tsx';
 import { TextInput, type TextInputRef } from '@/components/chat/TextInput.tsx';
 import { DiffStats } from '@/components/chat/tool-renderers/_shared';
-import { WorkingDirectoryDialog } from '@/components/dialog/WorkingDirectoryDialog';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert.tsx';
 import { Button } from '@/components/ui/button';
 import { Marker, MarkerContent } from '@/components/ui/marker';
@@ -153,14 +152,12 @@ interface ChatContentProps {
 	allowedInputTypes: string[];
 	/** @see TextInputProps.fileProcessor */
 	fileProcessor: (file: File) => Promise<ContentBlock | null>;
-	/** Agent owning the open session — drives the directory picker. */
+	/** Agent owning the open session. */
 	agentId: string | null;
-	/** The open session, whose working directory the picker edits. */
+	/** The open session. */
 	sessionId: string | null;
 	/** Current working directory, relative to the workspace root. */
 	cwd: string | null;
-	/** Persists a new working directory. */
-	onCwdChange: (cwd: string | null) => void | Promise<void>;
 	/** Git state of {@link cwd}; `null` hides the branch badge entirely. */
 	git?: GitStatus | null;
 	/** Re-reads the git state, since nothing polls for it. */
@@ -211,7 +208,6 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 	agentId,
 	sessionId,
 	cwd,
-	onCwdChange,
 	git,
 	onRefreshGit,
 }) => {
@@ -563,12 +559,6 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 						headerSlot={
 							<div className="flex w-full flex-wrap items-center justify-between gap-1 px-2 py-1 text-sm text-muted-foreground">
 								<div className="flex min-w-0 flex-wrap items-center gap-1">
-									<WorkingDirectoryDialog
-										agentId={agentId}
-										sessionId={sessionId}
-										value={cwd}
-										onChange={onCwdChange}
-									/>
 									<Button
 										variant="ghost"
 										size="sm"
