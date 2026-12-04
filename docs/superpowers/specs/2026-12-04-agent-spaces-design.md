@@ -57,7 +57,8 @@ data/workspaces/<S3>/   # 用户 B，互不可见
 核心约定：
 
 - **空间 ID 就是 `workspace_id`**，不再额外引入映射表。
-- 工作区目录按 `workspace_id` 划分，而不是 `agent_id`。
+- 工作区目录按 `workspace_id` 划分，而不是 `agent_id`；由平台侧的
+  `LocalWorkspaceManager` 子类实现（见 5.1）。
 - 平台创建的会话显式传入 `workspace_id = space.id`；其它路径创建的会话
   （如定时任务）由 `PER_SESSION` 兜底，每个会话独立目录，避免再次串台。
 
@@ -89,13 +90,26 @@ SessionConfig.workspace_id == PlatformSpace.id
 
 ### 5.1 工作区目录
 
-修改 `LocalWorkspaceManager.get_workspace`：
+**重要前提**：后端运行时依赖的是 PyPI 安装的 `agentscope 2.0.12`
+（`backend/.venv/Lib/site-packages/agentscope`，容器内同理来自 `uv.lock`），
+仓库里的 `agentscope-main/` 只是参考源码，**修改它不会影响运行时**。
+因此不在 `agentscope-main` 里改，而是在平台侧新增子类。
+
+新增 `backend/src/agent_platform/workspace_manager.py`：
 
 ```python
-workdir = os.path.join(self._basedir, workspace_id)
+class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
+    """LocalWorkspaceManager whose workdir is keyed by workspace_id."""
+
+    async def get_workspace(...):
+        # 复制上游 2.0.12 的缓存/重建逻辑，唯一差异：
+        workdir = os.path.join(self._basedir, workspace_id)
 ```
 
-替换现有的 `os.path.join(self._basedir, agent_id)`。
+- `get_workspace` 整体覆写（上游没有提供路径钩子），复制其缓存与
+  `initialize()` 流程，只把 workdir 改成基于 `workspace_id`；
+- 已废弃的 `create_workspace` 同样覆写，保持行为一致；
+- 在注释中标注“mirrors agentscope 2.0.12”，升级依赖时需要复核。
 
 约束：
 
@@ -108,7 +122,7 @@ workdir = os.path.join(self._basedir, workspace_id)
 平台运行时（`backend/src/agent_platform/runtime.py`）构造管理器时：
 
 ```python
-LocalWorkspaceManager(
+SpacedLocalWorkspaceManager(
     basedir=settings.workspace_dir,
     isolation=IsolationPolicy.PER_SESSION,
 )
@@ -282,7 +296,8 @@ createPlatformSession(agentId, spaceId?)
 
 ## 10. 实施顺序（高层）
 
-1. 修改 `LocalWorkspaceManager` 的工作目录与平台运行时的隔离策略。
+1. 新增 `SpacedLocalWorkspaceManager` 子类，接入平台运行时并设置
+   `PER_SESSION` 兜底策略。
 2. 新增 `PlatformSpace` 模型与 Alembic 迁移。
 3. 实现空间 CRUD 与会话创建时的空间解析、权限校验。
 4. 后端单测。
