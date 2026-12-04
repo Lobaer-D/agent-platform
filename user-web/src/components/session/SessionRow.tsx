@@ -63,7 +63,7 @@ export function SessionRow({
 				{showSourceIcon && <SourceIcon />}
 				<span className="truncate">{session.config.name || session.id}</span>
 			</SidebarMenuButton>
-			<SidebarMenuBadge className="max-md:hidden group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden group-has-data-[state=open]/menu-item:hidden text-text-tertiary! font-mono">
+			<SidebarMenuBadge className="max-md:hidden group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden text-text-tertiary! font-mono">
 				{badgeText}
 			</SidebarMenuBadge>
 			<DropdownMenu>

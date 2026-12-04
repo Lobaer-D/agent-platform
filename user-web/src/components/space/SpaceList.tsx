@@ -105,7 +105,7 @@ export function SpaceList({
 									<span className="truncate">{space.name}</span>
 								</SidebarMenuButton>
 							</CollapsibleTrigger>
-							<SidebarMenuBadge className="max-md:hidden group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden group-has-data-[state=open]/menu-item:hidden text-text-tertiary! font-mono">
+							<SidebarMenuBadge className="max-md:hidden group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden text-text-tertiary! font-mono">
 								{space.session_count}
 							</SidebarMenuBadge>
 							<DropdownMenu>
