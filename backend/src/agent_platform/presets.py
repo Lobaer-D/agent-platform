@@ -27,7 +27,7 @@ class PresetSkill(BaseModel):
     """A skill the platform installs into an agent's workspace."""
 
     name: str
-    source: Literal["hub", "upload"] = "hub"
+    source: Literal["hub", "upload", "market"] = "hub"
     hub_id: str = ""
     card_id: str = ""
     version: str | None = None

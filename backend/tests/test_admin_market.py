@@ -1,0 +1,147 @@
+import io
+import os
+import zipfile
+
+from tests.test_admin_users import _admin_id, _seed_agent
+from tests.test_auth_api import auth, login
+
+
+def _skill_zip() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("demo/SKILL.md", "# Demo Skill\n")
+    return buffer.getvalue()
+
+
+def _mcp_payload(name: str = "filesystem") -> dict:
+    return {
+        "name": name,
+        "description": "本地文件系统",
+        "config": {
+            "name": name,
+            "is_stateful": True,
+            "mcp_config": {
+                "type": "stdio_mcp",
+                "command": "npx",
+                "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+            },
+        },
+    }
+
+
+async def test_market_mcp_add_list_duplicate_and_bind(client, app):
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+
+    created = await client.post(
+        "/api/admin/market/mcps",
+        headers=auth(token),
+        json=_mcp_payload(),
+    )
+    assert created.status_code == 201, created.text
+    market_id = created.json()["mcp"]["id"]
+
+    duplicate = await client.post(
+        "/api/admin/market/mcps",
+        headers=auth(token),
+        json=_mcp_payload(),
+    )
+    assert duplicate.status_code == 409
+
+    listed = await client.get("/api/admin/market/mcps", headers=auth(token))
+    assert [item["name"] for item in listed.json()["items"]] == ["filesystem"]
+
+    bound = await client.post(
+        f"/api/admin/agents/{agent_id}/mcps/from-market"
+        f"?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": market_id},
+    )
+    assert bound.status_code == 200, bound.text
+
+    preset = await client.get(
+        f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+        headers=auth(token),
+    )
+    assert [mcp["name"] for mcp in preset.json()["preset"]["mcps"]] == [
+        "filesystem"
+    ]
+
+    # Removing the market entry must not unbind the agent.
+    removed = await client.delete(
+        f"/api/admin/market/mcps/{market_id}",
+        headers=auth(token),
+    )
+    assert removed.status_code == 200
+    preset = await client.get(
+        f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+        headers=auth(token),
+    )
+    assert [mcp["name"] for mcp in preset.json()["preset"]["mcps"]] == [
+        "filesystem"
+    ]
+
+
+async def test_market_skill_upload_and_bind_copies_archive(client, app):
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+
+    uploaded = await client.post(
+        "/api/admin/market/skills/upload",
+        headers=auth(token),
+        data={"name": "demo", "description": "演示技能"},
+        files={"file": ("demo.zip", _skill_zip(), "application/zip")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    market_id = uploaded.json()["skill"]["id"]
+
+    listed = await client.get(
+        "/api/admin/market/skills",
+        headers=auth(token),
+    )
+    assert [item["name"] for item in listed.json()["items"]] == ["demo"]
+
+    bound = await client.post(
+        f"/api/admin/agents/{agent_id}/skills/from-market"
+        f"?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": market_id},
+    )
+    assert bound.status_code == 200, bound.text
+    assert bound.json()["skill"]["source"] == "market"
+
+    preset = await client.get(
+        f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+        headers=auth(token),
+    )
+    skill = preset.json()["preset"]["skills"][0]
+    assert skill["name"] == "demo"
+    archive = app.state.settings.data_dir + "/" + skill["archive_path"]
+    assert os.path.isfile(archive)
+
+    # Deleting the market entry leaves the agent's copy intact.
+    removed = await client.delete(
+        f"/api/admin/market/skills/{market_id}",
+        headers=auth(token),
+    )
+    assert removed.status_code == 200
+    assert os.path.isfile(archive)
+
+
+async def test_market_requires_admin(client, app):
+    token = await login(client)
+    created = await client.post(
+        "/api/admin/users",
+        headers=auth(token),
+        json={"username": "dave", "password": "dave123"},
+    )
+    assert created.status_code == 201, created.text
+    user_token = await login(client, "dave", "dave123")
+
+    response = await client.get(
+        "/api/admin/market/mcps",
+        headers=auth(user_token),
+    )
+    assert response.status_code == 403

@@ -1,7 +1,9 @@
 import {
+  AppstoreOutlined,
   AuditOutlined,
   DashboardOutlined,
   DatabaseOutlined,
+  DeploymentUnitOutlined,
   KeyOutlined,
   LogoutOutlined,
   RobotOutlined,
@@ -34,6 +36,16 @@ export function AdminLayout() {
             { key: '/', icon: <DashboardOutlined />, label: '概览' },
             { key: '/users', icon: <TeamOutlined />, label: '用户管理' },
             { key: '/agents', icon: <RobotOutlined />, label: '智能体' },
+            {
+              key: '/market/mcp',
+              icon: <AppstoreOutlined />,
+              label: 'MCP市场',
+            },
+            {
+              key: '/market/skills',
+              icon: <DeploymentUnitOutlined />,
+              label: '技能市场',
+            },
             { key: '/knowledge', icon: <DatabaseOutlined />, label: '知识库' },
             { key: '/credentials', icon: <KeyOutlined />, label: '模型凭据' },
             { key: '/audit', icon: <AuditOutlined />, label: '审计日志' },

@@ -1,25 +1,22 @@
-import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { DeleteOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
   Drawer,
   Form,
   Input,
-  Modal,
   Select,
   Space,
   Table,
   Tabs,
   Tag,
-  Upload,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
-import { HubBrowser } from './HubBrowser';
-import type { HubKind } from './HubBrowser';
+import { MarketPicker } from './MarketPicker';
 
 export interface ConfiguredAgent {
   owner_id: string;
@@ -42,7 +39,7 @@ interface TtsModelConfig extends ModelConfig {
 
 interface PresetSkill {
   name: string;
-  source: 'hub' | 'upload';
+  source: 'hub' | 'upload' | 'market';
   hub_id?: string;
   card_id?: string;
   version?: string | null;
@@ -163,12 +160,11 @@ export function AgentConfigDrawer({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const [mcpOpen, setMcpOpen] = useState(false);
-  const [mcpJson, setMcpJson] = useState(
-    '{\n  "name": "filesystem",\n  "mcp_config": {\n    "type": "stdio_mcp",\n    "command": "npx",\n    "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]\n  }\n}',
+  // Which market picker is open: binding only ever comes from the
+  // market, never from a per-agent upload or manual config.
+  const [marketPicker, setMarketPicker] = useState<'mcp' | 'skill' | null>(
+    null,
   );
-  const [hubBrowser, setHubBrowser] = useState<HubKind | null>(null);
-  const [uploadName, setUploadName] = useState('');
   const [voiceModels, setVoiceModels] = useState<
     Record<string, VoiceModelCard[]>
   >({});
@@ -354,27 +350,6 @@ export function AgentConfigDrawer({
     }
   };
 
-  const addManualMcp = async () => {
-    if (!agent) return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(mcpJson);
-    } catch {
-      message.error('MCP 配置不是合法 JSON');
-      return;
-    }
-    try {
-      await api.post(`/api/admin/agents/${agent.agent_id}/mcps`, parsed, {
-        params: { owner_id: agent.owner_id },
-      });
-      await reloadPreset(agent);
-      setMcpOpen(false);
-      message.success('MCP 已添加');
-    } catch (error) {
-      message.error(errorMessage(error));
-    }
-  };
-
   const removeMcp = async (name: string) => {
     if (!agent) return;
     try {
@@ -385,35 +360,6 @@ export function AgentConfigDrawer({
       await reloadPreset(agent);
     } catch (error) {
       message.error(errorMessage(error));
-    }
-  };
-
-  // antd's RcCustomRequestOptions carries a union file type; keep this loose.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const uploadSkill = async (options: any) => {
-    if (!agent) return;
-    if (!uploadName.trim()) {
-      message.error('请先填写技能名称');
-      options.onError?.(new Error('missing name'));
-      return;
-    }
-    const body = new FormData();
-    body.append('name', uploadName.trim());
-    body.append('file', options.file);
-    try {
-      await api.post(
-        `/api/admin/agents/${agent.agent_id}/skills/upload`,
-        body,
-        { params: { owner_id: agent.owner_id } },
-      );
-      await reloadPreset(agent);
-      setUploadName('');
-      options.onSuccess?.();
-      message.success('技能已上传');
-    } catch (error) {
-      const text = errorMessage(error);
-      message.error(text);
-      options.onError?.(new Error(text));
     }
   };
 
@@ -489,8 +435,20 @@ export function AgentConfigDrawer({
       title: '来源',
       key: 'source',
       render: (_, row) => (
-        <Tag color={row.source === 'hub' ? 'blue' : 'green'}>
-          {row.source === 'hub' ? row.hub_id ?? 'Hub' : '上传'}
+        <Tag
+          color={
+            row.source === 'market'
+              ? 'purple'
+              : row.source === 'hub'
+                ? 'blue'
+                : 'green'
+          }
+        >
+          {row.source === 'market'
+            ? '市场'
+            : row.source === 'hub'
+              ? row.hub_id || 'Hub'
+              : '上传'}
         </Tag>
       ),
     },
@@ -727,16 +685,16 @@ export function AgentConfigDrawer({
               children: (
                 <>
                   <Space style={{ marginBottom: 12 }}>
-                    <Button
-                      icon={<PlusOutlined />}
-                      onClick={() => setMcpOpen(true)}
-                    >
-                      手动配置
-                    </Button>
-                    <Button onClick={() => setHubBrowser('mcp')}>
-                      从 MCP 源安装
+                    <Button onClick={() => setMarketPicker('mcp')}>
+                      从 MCP 市场绑定
                     </Button>
                   </Space>
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message="MCP 统一在「MCP市场」维护；这里只能绑定市场里已有的条目。"
+                  />
                   <Table
                     rowKey={(row) => row.name}
                     size="small"
@@ -754,23 +712,16 @@ export function AgentConfigDrawer({
               children: (
                 <>
                   <Space style={{ marginBottom: 12 }} wrap>
-                    <Input
-                      style={{ width: 180 }}
-                      placeholder="技能名称"
-                      value={uploadName}
-                      onChange={(event) => setUploadName(event.target.value)}
-                    />
-                    <Upload
-                      accept=".zip,.tar,.tar.gz,.tgz"
-                      showUploadList={false}
-                      customRequest={uploadSkill}
-                    >
-                      <Button icon={<UploadOutlined />}>上传技能压缩包</Button>
-                    </Upload>
-                    <Button onClick={() => setHubBrowser('skill')}>
-                      从社区安装
+                    <Button onClick={() => setMarketPicker('skill')}>
+                      从技能市场绑定
                     </Button>
                   </Space>
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message="技能统一在「技能市场」上传或安装；这里只能绑定市场里已有的条目。"
+                  />
                   <Table
                     rowKey={(row) => row.name}
                     size="small"
@@ -785,38 +736,23 @@ export function AgentConfigDrawer({
         />
       </Form>
 
-      <Modal
-        title="手动配置 MCP"
-        open={mcpOpen}
-        onOk={() => void addManualMcp()}
-        onCancel={() => setMcpOpen(false)}
-        width={620}
-      >
-        <Input.TextArea
-          rows={12}
-          value={mcpJson}
-          onChange={(event) => setMcpJson(event.target.value)}
-          style={{ fontFamily: 'monospace' }}
-        />
-      </Modal>
-
-      <HubBrowser
-        open={hubBrowser === 'mcp'}
+      <MarketPicker
+        open={marketPicker === 'mcp'}
         kind="mcp"
         agent={agent}
-        presentNames={preset.mcps.map((mcp) => mcp.name)}
-        onClose={() => setHubBrowser(null)}
-        onInstalled={async () => {
+        boundNames={preset.mcps.map((mcp) => mcp.name)}
+        onClose={() => setMarketPicker(null)}
+        onBound={async () => {
           if (agent) await reloadPreset(agent);
         }}
       />
-      <HubBrowser
-        open={hubBrowser === 'skill'}
+      <MarketPicker
+        open={marketPicker === 'skill'}
         kind="skill"
         agent={agent}
-        presentNames={preset.skills.map((skill) => skill.name)}
-        onClose={() => setHubBrowser(null)}
-        onInstalled={async () => {
+        boundNames={preset.skills.map((skill) => skill.name)}
+        onClose={() => setMarketPicker(null)}
+        onBound={async () => {
           if (agent) await reloadPreset(agent);
         }}
       />

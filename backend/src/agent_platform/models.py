@@ -57,6 +57,60 @@ class AgentSettings(PlatformBase):
     )
 
 
+class MarketMCP(PlatformBase):
+    """A reusable MCP configuration published to the admin MCP market.
+
+    Market entries are installed once and then bound to any number of
+    agents; they are not attached to an agent themselves.
+    """
+
+    __tablename__ = "platform_market_mcps"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    description: Mapped[str] = mapped_column(String(1024), default="")
+    # Serialized ``MCPClient`` (name + mcp_config + ...).
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    # ``manual`` or ``hub``.
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    hub_id: Mapped[str] = mapped_column(String(64), default="")
+    card_id: Mapped[str] = mapped_column(String(255), default="")
+    version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow, onupdate=utcnow
+    )
+
+
+class MarketSkill(PlatformBase):
+    """A reusable skill archive published to the admin skill market.
+
+    The archive lives under ``data_dir/market-skills``; binding an agent
+    copies it into that agent's preset so deleting the market entry does
+    not break existing agents.
+    """
+
+    __tablename__ = "platform_market_skills"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    description: Mapped[str] = mapped_column(String(1024), default="")
+    # Path relative to ``Settings.data_dir``.
+    archive_path: Mapped[str] = mapped_column(String(512), default="")
+    fmt: Mapped[str] = mapped_column(String(16), default="zip")
+    # ``upload`` or ``hub``.
+    source: Mapped[str] = mapped_column(String(16), default="upload")
+    hub_id: Mapped[str] = mapped_column(String(64), default="")
+    card_id: Mapped[str] = mapped_column(String(255), default="")
+    version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow, onupdate=utcnow
+    )
+
+
 class AuditLog(PlatformBase):
     __tablename__ = "platform_audit_logs"
 

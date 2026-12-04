@@ -73,19 +73,27 @@ export function HubBrowser({
   open,
   kind,
   agent,
+  target = 'agent',
   presentNames,
   onClose,
   onInstalled,
 }: {
   open: boolean;
   kind: HubKind;
+  /** Required when ``target`` is ``agent``. */
   agent: ConfiguredAgent | null;
-  /** Names already added to the agent, shown as "已添加". */
+  /**
+   * ``agent`` installs directly onto an agent (legacy); ``market`` adds
+   * the card to the shared market instead.
+   */
+  target?: 'agent' | 'market';
+  /** Names already installed, shown as "已添加". */
   presentNames: string[];
   onClose: () => void;
   onInstalled: () => Promise<void> | void;
 }) {
   const isMcp = kind === 'mcp';
+  const toMarket = target === 'market';
   const [hubs, setHubs] = useState<HubInfo[]>([]);
   const [hubsLoading, setHubsLoading] = useState(false);
   const [hubId, setHubId] = useState<string>();
@@ -182,7 +190,7 @@ export function HubBrowser({
   };
 
   const submitInstall = async () => {
-    if (!agent || !installing || !hubId) return;
+    if (!installing || !hubId || (!toMarket && !agent)) return;
     const name = installName.trim();
     if (!name) {
       message.error('请填写安装名称');
@@ -199,31 +207,55 @@ export function HubBrowser({
     }
     setSubmitting(true);
     try {
-      if (isMcp) {
+      if (toMarket) {
         await api.post(
-          `/api/admin/agents/${agent.agent_id}/mcps/from-hub`,
+          isMcp
+            ? '/api/admin/market/mcps/from-hub'
+            : '/api/admin/market/skills/from-hub',
           {
             hub_id: hubId,
             card_id: installing.id,
             name,
-            values,
+            description: installing.description ?? '',
+            version: isMcp ? undefined : installing.version ?? null,
+            values: isMcp ? values : undefined,
           },
-          { params: { owner_id: agent.owner_id } },
         );
-      } else {
-        await api.post(
-          `/api/admin/agents/${agent.agent_id}/skills/from-hub`,
-          {
-            hub_id: hubId,
-            card_id: installing.id,
-            name,
-            version: installing.version ?? null,
-          },
-          { params: { owner_id: agent.owner_id } },
-        );
+      } else if (agent) {
+        if (isMcp) {
+          await api.post(
+            `/api/admin/agents/${agent.agent_id}/mcps/from-hub`,
+            {
+              hub_id: hubId,
+              card_id: installing.id,
+              name,
+              values,
+            },
+            { params: { owner_id: agent.owner_id } },
+          );
+        } else {
+          await api.post(
+            `/api/admin/agents/${agent.agent_id}/skills/from-hub`,
+            {
+              hub_id: hubId,
+              card_id: installing.id,
+              name,
+              version: installing.version ?? null,
+            },
+            { params: { owner_id: agent.owner_id } },
+          );
+        }
       }
       await onInstalled();
-      message.success(isMcp ? 'MCP 已添加' : '技能已添加');
+      message.success(
+        toMarket
+          ? isMcp
+            ? 'MCP 已加入市场'
+            : '技能已加入市场'
+          : isMcp
+            ? 'MCP 已添加'
+            : '技能已添加',
+      );
       setInstalling(null);
     } catch (error) {
       message.error(errorMessage(error));

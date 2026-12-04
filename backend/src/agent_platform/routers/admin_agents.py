@@ -1,3 +1,4 @@
+import shutil
 import uuid
 from pathlib import Path
 
@@ -10,7 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import require_admin
 from ..db import get_session
-from ..models import AgentAssignment, AgentSettings, User
+from ..models import (
+    AgentAssignment,
+    AgentSettings,
+    MarketMCP,
+    MarketSkill,
+    User,
+)
 from ..presets import (
     AgentPreset,
     PresetSkill,
@@ -47,6 +54,11 @@ class HubMCPIn(BaseModel):
     card_id: str
     name: str | None = None
     values: dict = {}
+
+
+class BindMarketIn(BaseModel):
+    market_id: str
+    name: str | None = None
 
 
 def _agent_out(record, settings: AgentSettings | None, assigned: int) -> dict:
@@ -269,6 +281,38 @@ async def add_agent_mcp_from_hub(
     return {"mcp": client.model_dump(mode="json")}
 
 
+@router.post("/agents/{agent_id}/mcps/from-market")
+async def add_agent_mcp_from_market(
+    agent_id: str,
+    owner_id: str,
+    body: BindMarketIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    market = await session.get(MarketMCP, body.market_id)
+    if market is None:
+        raise HTTPException(status_code=404, detail="市场中的 MCP 不存在")
+
+    name = (body.name or market.name).strip()
+    try:
+        client = MCPClient.model_validate({**market.config, "name": name})
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"市场 MCP 配置无效：{exc}",
+        ) from exc
+
+    row = await _row_for_preset(request, session, owner_id, agent_id)
+    preset = load_preset(row)
+    if any(mcp.name == name for mcp in preset.mcps):
+        raise HTTPException(status_code=409, detail=f"MCP 名称已存在：{name}")
+    preset.mcps.append(client)
+    row.config = preset.model_dump(mode="json")
+    await session.commit()
+    return {"mcp": client.model_dump(mode="json")}
+
+
 @router.delete("/agents/{agent_id}/mcps/{mcp_name}")
 async def remove_agent_mcp(
     agent_id: str,
@@ -427,6 +471,53 @@ async def add_agent_skill_from_hub(
         version=body.version,
         archive_path=_relative_archive(request, target),
         fmt=archive.format,
+    )
+    preset.skills.append(skill)
+    row.config = preset.model_dump(mode="json")
+    await session.commit()
+    return {"skill": skill.model_dump(mode="json")}
+
+
+@router.post("/agents/{agent_id}/skills/from-market")
+async def add_agent_skill_from_market(
+    agent_id: str,
+    owner_id: str,
+    body: BindMarketIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _ensure_owner_agent(request, session, owner_id, agent_id)
+    market = await session.get(MarketSkill, body.market_id)
+    if market is None:
+        raise HTTPException(status_code=404, detail="市场中的技能不存在")
+
+    name = (body.name or market.name).strip()
+    source_path = (
+        Path(request.app.state.settings.data_dir) / market.archive_path
+    )
+    if not source_path.is_file():
+        raise HTTPException(
+            status_code=400,
+            detail="市场技能文件已丢失，请重新上传或安装",
+        )
+
+    row = await _row_for_preset(request, session, owner_id, agent_id)
+    preset = load_preset(row)
+    if any(skill.name == name for skill in preset.skills):
+        raise HTTPException(status_code=409, detail=f"技能名称已存在：{name}")
+
+    # Copy rather than reference: deleting the market entry must not
+    # break agents that already bound it.
+    target = _write_archive(request, market.fmt)
+    shutil.copy2(source_path, target)
+    skill = PresetSkill(
+        name=name,
+        source="market",
+        hub_id=market.hub_id,
+        card_id=market.card_id,
+        version=market.version,
+        archive_path=_relative_archive(request, target),
+        fmt=market.fmt,
     )
     preset.skills.append(skill)
     row.config = preset.model_dump(mode="json")

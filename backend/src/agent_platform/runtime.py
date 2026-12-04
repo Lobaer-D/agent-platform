@@ -21,6 +21,7 @@ from .db import create_platform_engine, create_session_factory
 from .hubs import DirectClawSkillHub, DirectGitHubMCPHub, SkillHubCNHub
 from .middleware import AuditMiddleware, AuthMiddleware
 from .routers.admin_agents import router as admin_agents_router
+from .routers.admin_market import router as admin_market_router
 from .routers.admin_stats import router as admin_stats_router
 from .routers.admin_users import router as admin_users_router
 from .routers.auth import router as auth_router
@@ -118,6 +119,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(admin_users_router)
     app.include_router(admin_agents_router)
+    app.include_router(admin_market_router)
     app.include_router(admin_stats_router)
     app.include_router(user_agents_router)
 
