@@ -1,33 +1,17 @@
 import { format, isToday } from 'date-fns';
-import {
-	BotMessageSquare,
-	Cable,
-	CalendarClock,
-	Ellipsis,
-	type LucideIcon,
-	MessageSquareDashed,
-	Pencil,
-	Plus,
-	Trash2,
-	Users,
-} from 'lucide-react';
+import { MessageSquareDashed, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { ChatViewport } from './ChatViewport';
-import type { SessionRecord, SessionSourceKind } from '@/api';
+import type { SessionRecord } from '@/api';
 import { createPlatformSession } from '@/api/platform';
 import { DeleteDialog } from '@/components/dialog/DeleteDialog';
 import { RenameSessionDialog } from '@/components/dialog/RenameSessionDialog';
 import { AgentSelect } from '@/components/select/AgentSelect';
+import { SessionRow } from '@/components/session/SessionRow';
 import { ChatTourController } from '@/components/tour/ChatTourController';
 import { Button } from '@/components/ui/button';
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
 	Empty,
 	EmptyHeader,
@@ -42,10 +26,6 @@ import {
 	SidebarGroupContent,
 	SidebarGroupLabel,
 	SidebarMenu,
-	SidebarMenuAction,
-	SidebarMenuBadge,
-	SidebarMenuButton,
-	SidebarMenuItem,
 	SidebarProvider,
 	useSidebar,
 } from '@/components/ui/sidebar';
@@ -76,14 +56,6 @@ import { clearClientExternalToolSelection } from '@/lib/client-external-tool-sto
  *
  * @returns The chat page JSX.
  */
-// Icon per session origin, shown only when a sidebar mixes sources.
-const SOURCE_ICON: Record<SessionSourceKind, LucideIcon> = {
-	user: BotMessageSquare,
-	schedule: CalendarClock,
-	channel: Cable,
-	team: Users,
-};
-
 /** localStorage keys holding the last (agent, session) the user viewed. */
 const LAST_AGENT_KEY = 'chat_last_agent';
 const LAST_SESSION_KEY = 'chat_last_session';
@@ -285,89 +257,31 @@ const ChatPageInner = () => {
 											</SidebarGroupLabel>
 											<SidebarGroupContent>
 												<SidebarMenu>
-													{todaySessions.map((view) => {
-														const session = view.session;
-														const SourceIcon =
-															SOURCE_ICON[session.origin.type] ??
-															BotMessageSquare;
-														return (
-															<SidebarMenuItem key={session.id}>
-																{/* Wider right gutter than the stock
-															    pr-8: the badge holds a mono timestamp. */}
-																<SidebarMenuButton
-																	className="text-muted-foreground hover:text-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-16"
-																	isActive={
-																		urlSessionId === session.id
-																	}
-																	onClick={() => {
-																		navigate(
-																			`/chat/${urlAgentId}/${session.id}`,
-																		);
-																		setOpenMobile(false);
-																	}}
-																>
-																	{showSourceIcons && (
-																		<SourceIcon />
-																	)}
-																	<span className="truncate">
-																		{session.config.name ||
-																			session.id}
-																	</span>
-																</SidebarMenuButton>
-																{/* Badge and action are mutually exclusive.
-															    Keyboard focus reveals the action, plain
-															    focus-within does not — otherwise clicking
-															    the row would pin it open. */}
-																<SidebarMenuBadge className="max-md:hidden group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden group-has-data-[state=open]/menu-item:hidden text-text-tertiary! font-mono">
-																	{format(
-																		new Date(
-																			view.session.created_at,
-																		),
-																		'HH:mm',
-																	)}
-																</SidebarMenuBadge>
-																<DropdownMenu>
-																	<DropdownMenuTrigger asChild>
-																		<SidebarMenuAction className="md:opacity-0 group-hover/menu-item:opacity-100 group-has-focus-visible/menu-item:opacity-100 aria-expanded:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground">
-																			<Ellipsis />
-																		</SidebarMenuAction>
-																	</DropdownMenuTrigger>
-																	<DropdownMenuContent
-																		className="w-auto"
-																		side="right"
-																		align="start"
-																	>
-																		<DropdownMenuItem
-																			onClick={() => {
-																				setRenameSession(
-																					session,
-																				);
-																				setRenameOpen(true);
-																			}}
-																		>
-																			<Pencil />
-																			{t(
-																				'session-menu.rename',
-																			)}
-																		</DropdownMenuItem>
-																		<DropdownMenuItem
-																			variant="destructive"
-																			onClick={() =>
-																				requestDeleteSession(
-																					session,
-																				)
-																			}
-																		>
-																			<Trash2 />
-																			{t(
-																				'session-menu.delete',
-																			)}
-																		</DropdownMenuItem>
-																	</DropdownMenuContent>
-																</DropdownMenu>
-															</SidebarMenuItem>
-														);
-													})}
+													{todaySessions.map((view) => (
+														<SessionRow
+															key={view.session.id}
+															session={view.session}
+															active={urlSessionId === view.session.id}
+															showSourceIcon={showSourceIcons}
+															badgeText={format(
+																new Date(view.session.created_at),
+																'HH:mm',
+															)}
+															onOpen={() => {
+																navigate(
+																	`/chat/${urlAgentId}/${view.session.id}`,
+																);
+																setOpenMobile(false);
+															}}
+															onRename={() => {
+																setRenameSession(view.session);
+																setRenameOpen(true);
+															}}
+															onDelete={() =>
+																requestDeleteSession(view.session)
+															}
+														/>
+													))}
 												</SidebarMenu>
 											</SidebarGroupContent>
 										</SidebarGroup>
@@ -377,83 +291,31 @@ const ChatPageInner = () => {
 											</SidebarGroupLabel>
 											<SidebarGroupContent>
 												<SidebarMenu>
-													{earlierSessions.map((view) => {
-														const session = view.session;
-														const SourceIcon =
-															SOURCE_ICON[session.origin.type] ??
-															BotMessageSquare;
-														return (
-															<SidebarMenuItem key={session.id}>
-																<SidebarMenuButton
-																	className="text-muted-foreground hover:text-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-16"
-																	isActive={
-																		urlSessionId === session.id
-																	}
-																	onClick={() => {
-																		navigate(
-																			`/chat/${urlAgentId}/${session.id}`,
-																		);
-																		setOpenMobile(false);
-																	}}
-																>
-																	{showSourceIcons && (
-																		<SourceIcon />
-																	)}
-																	<span className="truncate">
-																		{session.config.name ||
-																			session.id}
-																	</span>
-																</SidebarMenuButton>
-																<SidebarMenuBadge className="max-md:hidden group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden group-has-data-[state=open]/menu-item:hidden text-text-tertiary! font-mono">
-																	{format(
-																		new Date(
-																			view.session.created_at,
-																		),
-																		'MMM dd',
-																	)}
-																</SidebarMenuBadge>
-																<DropdownMenu>
-																	<DropdownMenuTrigger asChild>
-																		<SidebarMenuAction className="md:opacity-0 group-hover/menu-item:opacity-100 group-has-focus-visible/menu-item:opacity-100 aria-expanded:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground">
-																			<Ellipsis />
-																		</SidebarMenuAction>
-																	</DropdownMenuTrigger>
-																	<DropdownMenuContent
-																		className="w-auto"
-																		side="right"
-																		align="start"
-																	>
-																		<DropdownMenuItem
-																			onClick={() => {
-																				setRenameSession(
-																					session,
-																				);
-																				setRenameOpen(true);
-																			}}
-																		>
-																			<Pencil />
-																			{t(
-																				'session-menu.rename',
-																			)}
-																		</DropdownMenuItem>
-																		<DropdownMenuItem
-																			variant="destructive"
-																			onClick={() =>
-																				requestDeleteSession(
-																					session,
-																				)
-																			}
-																		>
-																			<Trash2 />
-																			{t(
-																				'session-menu.delete',
-																			)}
-																		</DropdownMenuItem>
-																	</DropdownMenuContent>
-																</DropdownMenu>
-															</SidebarMenuItem>
-														);
-													})}
+													{earlierSessions.map((view) => (
+														<SessionRow
+															key={view.session.id}
+															session={view.session}
+															active={urlSessionId === view.session.id}
+															showSourceIcon={showSourceIcons}
+															badgeText={format(
+																new Date(view.session.created_at),
+																'MMM dd',
+															)}
+															onOpen={() => {
+																navigate(
+																	`/chat/${urlAgentId}/${view.session.id}`,
+																);
+																setOpenMobile(false);
+															}}
+															onRename={() => {
+																setRenameSession(view.session);
+																setRenameOpen(true);
+															}}
+															onDelete={() =>
+																requestDeleteSession(view.session)
+															}
+														/>
+													))}
 												</SidebarMenu>
 											</SidebarGroupContent>
 										</SidebarGroup>
