@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth import get_current_user
 from ..db import get_session
 from ..models import AgentAssignment, PlatformSpace, utcnow
-from ..spaces import has_user_files, remove_space_dir
+from ..spaces import has_user_files, remove_space_dir, space_dir
 
 router = APIRouter(prefix="/api/agents", tags=["spaces"])
 
@@ -106,19 +106,21 @@ async def list_spaces(
     items: list[dict] = []
     for space in spaces:
         count, last = stats.get(space.id, (0, space.updated_at))
-        if (
-            space.auto_created
-            and count == 0
-            and utcnow() - space.created_at >= AUTO_CLEANUP_GRACE
-            and not has_user_files(request.app.state.settings, space.id)
-        ):
-            await remove_space_dir(
-                request.app.state.workspace_manager,
-                request.app.state.settings,
-                space.id,
-            )
-            await session.delete(space)
-            changed = True
+        if space.auto_created:
+            # 历史遗留的自动空间不再展示（临时会话已改为默认目录下的
+            # 独立会话工作区）；空置的仍然惰性清理。
+            if (
+                count == 0
+                and utcnow() - space.created_at >= AUTO_CLEANUP_GRACE
+                and not has_user_files(request.app.state.settings, space.id)
+            ):
+                await remove_space_dir(
+                    request.app.state.workspace_manager,
+                    request.app.state.settings,
+                    space.id,
+                )
+                await session.delete(space)
+                changed = True
             continue
         items.append(_space_out(space, count, last))
     if changed:
@@ -144,6 +146,11 @@ async def create_space(
     )
     session.add(space)
     await session.commit()
+    # 空间是独立工作区；创建时就落好目录，首个会话不必再等待初始化。
+    space_dir(request.app.state.settings, space.id).mkdir(
+        parents=True,
+        exist_ok=True,
+    )
     return _space_out(space, 0, space.updated_at)
 
 

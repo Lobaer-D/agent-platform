@@ -3,7 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from agent_platform.workspace_manager import SpacedLocalWorkspaceManager
+from agent_platform.workspace_manager import (
+    DEFAULT_WORKSPACE_DIR,
+    SpacedLocalWorkspaceManager,
+)
 
 
 async def test_workdir_is_keyed_by_workspace_id(tmp_path):
@@ -36,7 +39,41 @@ async def test_same_workspace_id_reuses_instance_and_isolates_dirs(tmp_path):
     await manager.close("c" * 32)
 
 
-@pytest.mark.parametrize("workspace_id", ["..", "../escape", "/etc", "a/b", "a\\b"])
+async def test_temporary_workspace_lives_under_default_dir(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    first = await manager.get_workspace("u", "agent", "s1", "tmp_" + "d" * 32)
+    second = await manager.get_workspace("u", "agent", "s2", "tmp_" + "e" * 32)
+
+    assert Path(first.workdir).resolve() == (
+        tmp_path / DEFAULT_WORKSPACE_DIR / ("d" * 32)
+    ).resolve()
+    assert Path(second.workdir).resolve() == (
+        tmp_path / DEFAULT_WORKSPACE_DIR / ("e" * 32)
+    ).resolve()
+    assert first is not second
+    assert Path(first.workdir) != Path(second.workdir)
+    # No top-level space directory is created for temporary sessions.
+    assert not (tmp_path / ("tmp_" + "d" * 32)).exists()
+
+    await manager.close("tmp_" + "d" * 32)
+    await manager.close("tmp_" + "e" * 32)
+
+
+@pytest.mark.parametrize(
+    "workspace_id",
+    [
+        "..",
+        "../escape",
+        "/etc",
+        "a/b",
+        "a\\b",
+        "tmp_",
+        "tmp_..",
+        "tmp_../escape",
+        "tmp_a/b",
+        "tmp_a\\b",
+    ],
+)
 async def test_invalid_workspace_id_is_rejected(tmp_path, workspace_id):
     manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
     try:

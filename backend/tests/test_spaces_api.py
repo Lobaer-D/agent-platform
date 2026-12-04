@@ -1,4 +1,5 @@
 from datetime import timedelta
+from pathlib import Path
 
 from agent_platform.models import PlatformSpace, utcnow
 from agent_platform.spaces import space_dir
@@ -59,6 +60,7 @@ async def test_create_list_rename_delete_space(client, app):
     assert space["name"] == "项目 A"
     assert space["session_count"] == 0
     assert space["auto_created"] is False
+    assert space_dir(app.state.settings, space["id"]).is_dir()
 
     listed = await client.get(
         f"/api/agents/{agent_id}/spaces",
@@ -99,7 +101,7 @@ async def test_delete_space_with_files_is_rejected(client, app):
     ).json()
 
     root = space_dir(app.state.settings, space["id"])
-    root.mkdir(parents=True)
+    root.mkdir(parents=True, exist_ok=True)
     (root / "notes.txt").write_text("hello", encoding="utf-8")
 
     deleted = await client.delete(
@@ -193,8 +195,10 @@ async def test_recent_auto_created_space_is_not_cleaned(client, app):
         headers=auth(token),
     )
     assert listed.status_code == 200, listed.text
-    assert [s["id"] for s in listed.json()["items"]] == ["f" * 32]
+    # Auto-created spaces are no longer listed...
+    assert listed.json()["items"] == []
 
+    # ...but a recent one is not cleaned up yet.
     async with app.state.platform_session_factory() as session:
         assert await session.get(PlatformSpace, "f" * 32) is not None
 
@@ -229,19 +233,70 @@ async def test_create_session_in_explicit_space(client, app):
     assert space_dir(app.state.settings, space["id"]).is_dir()
 
 
-async def test_create_session_without_space_makes_temporary_space(client, app):
+async def test_create_session_without_space_is_temporary_and_isolated(
+    client, app
+):
     _, token, user_id, agent_id = await _setup(client, app)
 
     created = await _create_session(client, token, agent_id)
     assert created.status_code == 201, created.text
-    space_id = created.json()["space_id"]
+    body = created.json()
+    assert body["space_id"] is None
 
-    async with app.state.platform_session_factory() as session:
-        space = await session.get(PlatformSpace, space_id)
-    assert space is not None
-    assert space.auto_created is True
-    assert space.user_id == user_id
-    assert space.agent_id == agent_id
+    # No space record is created for a temporary session.
+    listed = await client.get(
+        f"/api/agents/{agent_id}/spaces",
+        headers=auth(token),
+    )
+    assert listed.json()["items"] == []
+
+    records = await app.state.storage.list_sessions(user_id, agent_id)
+    record = next(r for r in records if r.id == body["session_id"])
+    workspace_id = record.config.workspace_id
+    assert workspace_id == f"tmp_{body['session_id']}"
+
+    # The workspace is nested under the shared default directory, not a
+    # top-level space directory.
+    workspace = await app.state.workspace_manager.get_workspace(
+        user_id,
+        agent_id,
+        body["session_id"],
+        workspace_id,
+    )
+    default_dir = Path(app.state.settings.workspace_dir) / "_default"
+    assert Path(workspace.workdir).resolve() == (
+        default_dir / body["session_id"]
+    ).resolve()
+    assert Path(workspace.workdir).is_dir()
+    assert not (Path(app.state.settings.workspace_dir) / workspace_id).exists()
+
+
+async def test_temporary_sessions_do_not_share_workspace(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+
+    first = (await _create_session(client, token, agent_id)).json()
+    second = (await _create_session(client, token, agent_id)).json()
+
+    records = await app.state.storage.list_sessions(user_id, agent_id)
+    by_id = {r.id: r for r in records}
+    first_workspace = await app.state.workspace_manager.get_workspace(
+        user_id,
+        agent_id,
+        first["session_id"],
+        by_id[first["session_id"]].config.workspace_id,
+    )
+    second_workspace = await app.state.workspace_manager.get_workspace(
+        user_id,
+        agent_id,
+        second["session_id"],
+        by_id[second["session_id"]].config.workspace_id,
+    )
+
+    assert Path(first_workspace.workdir) != Path(second_workspace.workdir)
+    (Path(first_workspace.workdir) / "only-mine.txt").write_text(
+        "secret", encoding="utf-8"
+    )
+    assert not (Path(second_workspace.workdir) / "only-mine.txt").exists()
 
 
 async def test_cannot_create_session_in_another_users_space(client, app):

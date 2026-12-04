@@ -2,7 +2,7 @@ import { ChevronRight, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import type { SessionRecord, SessionView } from '@/api';
-import type { Space } from '@/api/platform';
+import { isTemporaryWorkspaceId, type Space } from '@/api/platform';
 import { SessionRow } from '@/components/session/SessionRow';
 import {
 	Collapsible,
@@ -43,6 +43,7 @@ interface Props {
 function groupSessions(spaces: Space[], sessions: SessionView[]) {
 	const known = new Set(spaces.map((space) => space.id));
 	const bySpace = new Map<string, SessionView[]>();
+	const temporary: SessionView[] = [];
 	const legacy: SessionView[] = [];
 	for (const view of sessions) {
 		const workspaceId = view.session.config.workspace_id;
@@ -50,11 +51,69 @@ function groupSessions(spaces: Space[], sessions: SessionView[]) {
 			const list = bySpace.get(workspaceId) ?? [];
 			list.push(view);
 			bySpace.set(workspaceId, list);
+		} else if (isTemporaryWorkspaceId(workspaceId)) {
+			temporary.push(view);
 		} else {
 			legacy.push(view);
 		}
 	}
-	return { bySpace, legacy };
+	return { bySpace, temporary, legacy };
+}
+
+interface SessionGroupProps {
+	label: string;
+	views: SessionView[];
+	activeSessionId: string | null;
+	showSourceIcons: boolean;
+	badgePattern: string;
+	onOpenSession: (session: SessionRecord) => void;
+	onRenameSession: (session: SessionRecord) => void;
+	onDeleteSession: (session: SessionRecord) => void;
+}
+
+/** A collapsible group of sessions that don't belong to a visible space. */
+function SessionGroup({
+	label,
+	views,
+	activeSessionId,
+	showSourceIcons,
+	badgePattern,
+	onOpenSession,
+	onRenameSession,
+	onDeleteSession,
+}: SessionGroupProps) {
+	return (
+		<Collapsible asChild defaultOpen>
+			<SidebarMenuItem>
+				<CollapsibleTrigger asChild>
+					<SidebarMenuButton>
+						<ChevronRight />
+						<span className="truncate">{label}</span>
+					</SidebarMenuButton>
+				</CollapsibleTrigger>
+				<SidebarMenuBadge>{views.length}</SidebarMenuBadge>
+				<CollapsibleContent>
+					<SidebarMenu className="pl-4">
+						{views.map((view) => (
+							<SessionRow
+								key={view.session.id}
+								session={view.session}
+								active={activeSessionId === view.session.id}
+								showSourceIcon={showSourceIcons}
+								badgeText={formatBeijing(
+									view.session.created_at,
+									badgePattern,
+								)}
+								onOpen={() => onOpenSession(view.session)}
+								onRename={() => onRenameSession(view.session)}
+								onDelete={() => onDeleteSession(view.session)}
+							/>
+						))}
+					</SidebarMenu>
+				</CollapsibleContent>
+			</SidebarMenuItem>
+		</Collapsible>
+	);
 }
 
 export function SpaceList({
@@ -73,7 +132,7 @@ export function SpaceList({
 }: Props) {
 	const { t } = useTranslation();
 	const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
-	const { bySpace, legacy } = groupSessions(spaces, sessions);
+	const { bySpace, temporary, legacy } = groupSessions(spaces, sessions);
 
 	return (
 		<>
@@ -153,34 +212,30 @@ export function SpaceList({
 				);
 			})}
 
+			{temporary.length > 0 && (
+				<SessionGroup
+					label={t('chat.space.temporary')}
+					views={temporary}
+					activeSessionId={activeSessionId}
+					showSourceIcons={showSourceIcons}
+					badgePattern="HH:mm"
+					onOpenSession={onOpenSession}
+					onRenameSession={onRenameSession}
+					onDeleteSession={onDeleteSession}
+				/>
+			)}
+
 			{legacy.length > 0 && (
-				<Collapsible asChild defaultOpen>
-					<SidebarMenuItem>
-						<CollapsibleTrigger asChild>
-							<SidebarMenuButton>
-								<ChevronRight />
-								<span className="truncate">{t('chat.space.legacy')}</span>
-							</SidebarMenuButton>
-						</CollapsibleTrigger>
-						<SidebarMenuBadge>{legacy.length}</SidebarMenuBadge>
-						<CollapsibleContent>
-							<SidebarMenu className="pl-4">
-								{legacy.map((view) => (
-									<SessionRow
-										key={view.session.id}
-										session={view.session}
-										active={activeSessionId === view.session.id}
-										showSourceIcon={showSourceIcons}
-										badgeText={formatBeijing(view.session.created_at, 'MMM dd')}
-										onOpen={() => onOpenSession(view.session)}
-										onRename={() => onRenameSession(view.session)}
-										onDelete={() => onDeleteSession(view.session)}
-									/>
-								))}
-							</SidebarMenu>
-						</CollapsibleContent>
-					</SidebarMenuItem>
-				</Collapsible>
+				<SessionGroup
+					label={t('chat.space.legacy')}
+					views={legacy}
+					activeSessionId={activeSessionId}
+					showSourceIcons={showSourceIcons}
+					badgePattern="MMM dd"
+					onOpenSession={onOpenSession}
+					onRenameSession={onRenameSession}
+					onDeleteSession={onDeleteSession}
+				/>
 			)}
 		</>
 	);

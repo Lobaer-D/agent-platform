@@ -366,6 +366,7 @@
 			"newSession": "New session",
 			"newTemporarySession": "New temporary session",
 			"defaultName": "New space",
+			"temporary": "Temporary sessions",
 			"legacy": "Previous sessions",
 			"empty": "No spaces yet",
 			"deleteTitle": "Delete space",

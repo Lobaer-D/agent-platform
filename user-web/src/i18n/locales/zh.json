@@ -366,6 +366,7 @@
 			"newSession": "新建会话",
 			"newTemporarySession": "新建临时会话",
 			"defaultName": "新空间",
+			"temporary": "临时会话",
 			"legacy": "历史会话",
 			"empty": "还没有空间",
 			"deleteTitle": "删除空间",

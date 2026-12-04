@@ -61,13 +61,27 @@ export async function deleteSpace(agentId: string, spaceId: string): Promise<voi
 }
 
 /**
+ * `workspace_id` prefix the backend assigns to temporary sessions. They do
+ * not belong to any space and get a private workspace under a shared
+ * default directory, so they are grouped separately in the sidebar.
+ */
+export const TEMPORARY_WORKSPACE_PREFIX = 'tmp_';
+
+export function isTemporaryWorkspaceId(
+	workspaceId: string | null | undefined,
+): boolean {
+	return Boolean(workspaceId?.startsWith(TEMPORARY_WORKSPACE_PREFIX));
+}
+
+/**
  * Create a session pre-configured by the admin preset. When `spaceId` is
- * omitted the backend creates a temporary space for this session.
+ * omitted the backend creates a temporary session: no space record, and an
+ * isolated workspace under the shared default directory.
  */
 export async function createPlatformSession(
 	agentId: string,
 	spaceId?: string,
-): Promise<{ session_id: string; space_id: string; warnings: string[] }> {
+): Promise<{ session_id: string; space_id: string | null; warnings: string[] }> {
 	return client.post(
 		`/api/agents/${encodeURIComponent(agentId)}/sessions`,
 		spaceId ? { space_id: spaceId } : {},

@@ -206,8 +206,12 @@ const ChatPageInner = () => {
 			// first too, so selecting the returned (possibly new temporary)
 			// space isn't immediately discarded by the stale-selection guard.
 			await Promise.all([refetchSessions(), refetchSpaces()]);
-			setSelectedSpaceId(res.space_id);
-			if (spaceKey) localStorage.setItem(spaceKey, res.space_id);
+			// Temporary sessions have no space; keep the current selection so
+			// the main "new session" button still targets the chosen space.
+			if (res.space_id) {
+				setSelectedSpaceId(res.space_id);
+				if (spaceKey) localStorage.setItem(spaceKey, res.space_id);
+			}
 			navigate(`/chat/${urlAgentId}/${res.session_id}`);
 		} catch (error) {
 			// `client` already toasts the backend detail (including the

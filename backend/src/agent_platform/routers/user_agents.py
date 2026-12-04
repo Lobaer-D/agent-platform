@@ -1,6 +1,4 @@
 import secrets
-import uuid
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -18,6 +16,7 @@ from ..auth import get_current_user
 from ..db import get_session
 from ..models import AgentAssignment, AgentSettings, PlatformSpace
 from ..presets import AgentPreset, PresetSkill, load_preset
+from ..workspace_manager import TEMPORARY_WORKSPACE_PREFIX
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -214,19 +213,6 @@ class CreateAgentSessionIn(BaseModel):
     space_id: str | None = None
 
 
-def _temporary_space(user_id: str, agent_id: str) -> PlatformSpace:
-    # The container runs in UTC; name temporary spaces in Beijing time,
-    # matching what the user-web timestamps show.
-    beijing_time = datetime.now(timezone(timedelta(hours=8)))
-    return PlatformSpace(
-        id=uuid.uuid4().hex,
-        user_id=user_id,
-        agent_id=agent_id,
-        name=f"临时空间 {beijing_time:%m-%d %H:%M}",
-        auto_created=True,
-    )
-
-
 @router.post("/{agent_id}/sessions", status_code=201)
 async def create_agent_session(
     agent_id: str,
@@ -276,6 +262,7 @@ async def create_agent_session(
             )
 
     session_id = secrets.token_hex(16)
+    space_id: str | None = None
     if body is not None and body.space_id:
         space = await session.get(PlatformSpace, body.space_id)
         if (
@@ -284,12 +271,12 @@ async def create_agent_session(
             or space.agent_id != agent_id
         ):
             raise HTTPException(status_code=404, detail="空间不存在")
+        space_id = space.id
+        workspace_id = space.id
     else:
-        space = _temporary_space(user["id"], agent_id)
-        session.add(space)
-        await session.commit()
-
-    workspace_id = space.id
+        # 临时会话不建空间记录，也不建独立空间目录：每个会话在默认
+        # 目录下拥有自己的工作区，彼此不可见。
+        workspace_id = f"{TEMPORARY_WORKSPACE_PREFIX}{session_id}"
     config = SessionConfig(
         workspace_id=workspace_id,
         chat_model_config=preset.chat_model_config,
@@ -323,6 +310,6 @@ async def create_agent_session(
     )
     return {
         "session_id": record.id,
-        "space_id": space.id,
+        "space_id": space_id,
         "warnings": warnings,
     }
