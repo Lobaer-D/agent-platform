@@ -105,10 +105,12 @@ export function SpaceList({
 									<span className="truncate">{space.name}</span>
 								</SidebarMenuButton>
 							</CollapsibleTrigger>
-							<SidebarMenuBadge>{space.session_count}</SidebarMenuBadge>
+							<SidebarMenuBadge className="max-md:hidden group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden group-has-data-[state=open]/menu-item:hidden text-text-tertiary! font-mono">
+								{space.session_count}
+							</SidebarMenuBadge>
 							<DropdownMenu>
 								<DropdownMenuTrigger asChild>
-									<SidebarMenuAction>
+									<SidebarMenuAction className="md:opacity-0 group-hover/menu-item:opacity-100 group-has-focus-visible/menu-item:opacity-100 aria-expanded:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground">
 										<Ellipsis />
 									</SidebarMenuAction>
 								</DropdownMenuTrigger>

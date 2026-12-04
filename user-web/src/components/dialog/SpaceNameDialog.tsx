@@ -43,6 +43,7 @@ export function SpaceNameDialog({
 	}, [open, currentName]);
 
 	const handleConfirm = async () => {
+		if (loading) return;
 		if (!name.trim()) return;
 		setLoading(true);
 		try {
