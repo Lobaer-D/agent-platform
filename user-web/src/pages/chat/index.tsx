@@ -260,6 +260,10 @@ const ChatPageInner = () => {
 
 	const handleDeleteSession = async (sessionId: string) => {
 		await removeSession(sessionId);
+		// Session counts and auto-created spaces are derived server-side,
+		// so refresh the space list to keep badges accurate and let the
+		// backend lazily clean up now-empty temporary spaces.
+		await refetchSpaces();
 		if (urlAgentId) clearClientExternalToolSelection(urlAgentId, sessionId);
 		// If we just removed the session the URL is pointing at, fall
 		// back to the parent /chat/:agentId path; the redirect effect

@@ -1,6 +1,6 @@
 import asyncio
 import json
-from typing import Any
+from typing import Any, Callable
 
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -95,8 +95,15 @@ def _is_spa_navigation(scope: dict, path: str, method: str) -> bool:
 USER_SESSION_PATCH_FIELDS = {"name"}
 
 
-async def _read_session_patch(receive):
-    """Buffer the request body so an allowed patch can still be read."""
+async def _buffer_json_body(
+    receive: Callable,
+) -> tuple[object, Callable]:
+    """Buffer the request body for inspection, keeping it replayable.
+
+    Returns the decoded JSON value (``{}`` when the body is not valid
+    JSON) and an async callable that replays the original ASGI messages
+    so the downstream app still sees the full body.
+    """
     messages = []
     while True:
         message = await receive()
@@ -111,10 +118,9 @@ async def _read_session_patch(receive):
         if message["type"] == "http.request"
     )
     try:
-        body = json.loads(raw or b"{}")
+        body: object = json.loads(raw or b"{}")
     except json.JSONDecodeError:
         body = {}
-    allowed = isinstance(body, dict) and set(body) <= USER_SESSION_PATCH_FIELDS
     index = 0
 
     async def replay():
@@ -125,6 +131,13 @@ async def _read_session_patch(receive):
             return message
         return {"type": "http.request", "body": b"", "more_body": False}
 
+    return body, replay
+
+
+async def _read_session_patch(receive):
+    """Buffer the request body so an allowed patch can still be read."""
+    body, replay = await _buffer_json_body(receive)
+    allowed = isinstance(body, dict) and set(body) <= USER_SESSION_PATCH_FIELDS
     return allowed, replay
 
 
@@ -225,6 +238,28 @@ class AuthMiddleware:
                     send,
                     403,
                     "用户不能修改智能体配置。",
+                )
+
+        if (
+            method == "POST"
+            and _match(path, "/sessions")
+            and user["role"] != "admin"
+        ):
+            # AgentScope's raw session-create route lets the client choose
+            # ``workspace_id``, which becomes a filesystem path. Non-admins
+            # must go through the platform's own session endpoint instead.
+            body, receive = await _buffer_json_body(receive)
+            if (
+                isinstance(body, dict)
+                and "workspace_id" in body
+                and body["workspace_id"] not in (None, "")
+            ):
+                return await self._deny(
+                    scope,
+                    receive,
+                    send,
+                    403,
+                    "用户不能指定工作空间。",
                 )
 
         scope.setdefault("state", {})["user"] = user

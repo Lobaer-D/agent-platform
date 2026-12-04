@@ -257,3 +257,43 @@ async def test_cannot_create_session_in_another_users_space(client, app):
     carol_token, _, _ = await _add_user(client, app, "carol", agent_id)
     denied = await _create_session(client, carol_token, agent_id, space["id"])
     assert denied.status_code == 404, denied.text
+
+
+async def test_delete_space_with_sessions_is_rejected(client, app):
+    _, token, _, agent_id = await _setup(client, app)
+    space = (
+        await client.post(
+            f"/api/agents/{agent_id}/spaces",
+            headers=auth(token),
+            json={"name": "有会话"},
+        )
+    ).json()
+
+    created = await _create_session(client, token, agent_id, space["id"])
+    assert created.status_code == 201, created.text
+
+    deleted = await client.delete(
+        f"/api/agents/{agent_id}/spaces/{space['id']}",
+        headers=auth(token),
+    )
+    assert deleted.status_code == 409, deleted.text
+    assert "会话" in deleted.json()["detail"]
+
+
+async def test_non_admin_cannot_set_workspace_id_on_raw_session_create(
+    client, app
+):
+    _, token, _, _ = await _setup(client, app)
+
+    denied = await client.post(
+        "/sessions/",
+        headers=auth(token),
+        json={"workspace_id": "../escape"},
+    )
+    assert denied.status_code == 403, denied.text
+    assert "工作空间" in denied.json()["detail"]
+
+    # A body without ``workspace_id`` still reaches the upstream route;
+    # it may fail validation there, but the middleware must not deny it.
+    passed = await client.post("/sessions/", headers=auth(token), json={})
+    assert passed.status_code != 403, passed.text

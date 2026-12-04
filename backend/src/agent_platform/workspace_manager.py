@@ -8,12 +8,46 @@
 升级 agentscope 后需要对照复核本文件。
 """
 
+import os
+
 from agentscope.app.workspace_manager import LocalWorkspaceManager
 from agentscope.workspace import LocalWorkspace
 
 
 class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
-    """工作目录按 ``workspace_id`` 划分的本地工作区管理器。"""
+    """工作目录按 ``workspace_id`` 划分的本地工作区管理器。
+
+    ``self._basedir`` 是上游 ``LocalWorkspaceManager`` 的私有属性（在
+    agentscope 2.0.x 中稳定存在），这里只用来做路径包含性校验，不参与
+    目录推导本身。
+    """
+
+    def _validate_workspace_id(self, workspace_id: str) -> None:
+        """确保 ``workspace_id`` 是 ``basedir`` 下的单个普通目录名。
+
+        上游会把该值直接 ``os.path.join(basedir, agent_id)``，若允许
+        客户端传入 ``..``、绝对路径或带分隔符的值，就能逃逸出工作区
+        根目录。因此在委托上游前先拒绝一切非单一路径组件。
+        """
+        if (
+            not isinstance(workspace_id, str)
+            or workspace_id in ("", ".", "..")
+            or "\x00" in workspace_id
+            or "/" in workspace_id
+            or "\\" in workspace_id
+            or os.path.splitdrive(workspace_id)[0]
+            or os.path.basename(workspace_id) != workspace_id
+        ):
+            raise ValueError(f"Invalid workspace id: {workspace_id!r}")
+
+        root = os.path.realpath(self._basedir)
+        candidate = os.path.realpath(os.path.join(root, workspace_id))
+        try:
+            contained = os.path.commonpath([root, candidate]) == root
+        except ValueError:  # different drives on Windows
+            contained = False
+        if not contained or candidate == root:
+            raise ValueError(f"Invalid workspace id: {workspace_id!r}")
 
     async def get_workspace(
         self,
@@ -33,6 +67,7 @@ class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
                 agent_id=agent_id,
                 session_id="",
             )
+        self._validate_workspace_id(workspace_id)
         return await super().get_workspace(
             user_id=user_id,
             agent_id=workspace_id,

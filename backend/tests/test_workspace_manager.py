@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from agent_platform.workspace_manager import SpacedLocalWorkspaceManager
 
 
@@ -32,6 +34,22 @@ async def test_same_workspace_id_reuses_instance_and_isolates_dirs(tmp_path):
     assert os.path.realpath(first.workdir) != os.path.realpath(other.workdir)
     await manager.close("b" * 32)
     await manager.close("c" * 32)
+
+
+@pytest.mark.parametrize("workspace_id", ["..", "../escape", "/etc", "a/b", "a\\b"])
+async def test_invalid_workspace_id_is_rejected(tmp_path, workspace_id):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    try:
+        with pytest.raises(ValueError):
+            await manager.get_workspace(
+                "user-1", "agent-1", "session-1", workspace_id
+            )
+
+        # Nothing may be created outside (or inside) the base directory.
+        assert (tmp_path.parent / "escape").exists() is False
+        assert list(tmp_path.iterdir()) == []
+    finally:
+        await manager.close(workspace_id)
 
 
 async def test_create_workspace_uses_workspace_id_directory(tmp_path):
