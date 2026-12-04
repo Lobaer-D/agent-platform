@@ -31,4 +31,5 @@ def test_alembic_upgrade_creates_platform_tables(tmp_path):
         "platform_agent_assignments",
         "platform_agent_settings",
         "platform_audit_logs",
+        "platform_spaces",
     } <= tables
