@@ -1,6 +1,7 @@
 """用户侧的“空间”管理接口。"""
 
 import uuid
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -9,10 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import get_current_user
 from ..db import get_session
-from ..models import AgentAssignment, PlatformSpace
+from ..models import AgentAssignment, PlatformSpace, utcnow
 from ..spaces import has_user_files, remove_space_dir
 
 router = APIRouter(prefix="/api/agents", tags=["spaces"])
+
+# Prevent cleaning a temp space between its creation and its first session upsert.
+AUTO_CLEANUP_GRACE = timedelta(minutes=10)
 
 
 class SpaceIn(BaseModel):
@@ -105,6 +109,7 @@ async def list_spaces(
         if (
             space.auto_created
             and count == 0
+            and utcnow() - space.created_at >= AUTO_CLEANUP_GRACE
             and not has_user_files(request.app.state.settings, space.id)
         ):
             await remove_space_dir(

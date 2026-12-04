@@ -1,4 +1,6 @@
-from agent_platform.models import PlatformSpace
+from datetime import timedelta
+
+from agent_platform.models import PlatformSpace, utcnow
 from agent_platform.spaces import space_dir
 from tests.test_admin_agents import _seed_credential
 from tests.test_admin_users import _admin_id, _seed_agent
@@ -110,6 +112,7 @@ async def test_delete_space_with_files_is_rejected(client, app):
 
 async def test_auto_created_empty_space_is_cleaned_on_list(client, app):
     _, token, user_id, agent_id = await _setup(client, app)
+    stale = utcnow() - timedelta(minutes=15)
     async with app.state.platform_session_factory() as session:
         session.add(
             PlatformSpace(
@@ -118,6 +121,8 @@ async def test_auto_created_empty_space_is_cleaned_on_list(client, app):
                 agent_id=agent_id,
                 name="临时空间",
                 auto_created=True,
+                created_at=stale,
+                updated_at=stale,
             )
         )
         await session.commit()
@@ -167,3 +172,88 @@ async def _add_user(client, app, username: str, agent_id: str):
         json={"agents": [{"owner_id": admin_id, "agent_id": agent_id}]},
     )
     return await login(client, username, f"{username}123"), user_id, agent_id
+
+
+async def test_recent_auto_created_space_is_not_cleaned(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+    async with app.state.platform_session_factory() as session:
+        session.add(
+            PlatformSpace(
+                id="f" * 32,
+                user_id=user_id,
+                agent_id=agent_id,
+                name="新临时空间",
+                auto_created=True,
+            )
+        )
+        await session.commit()
+
+    listed = await client.get(
+        f"/api/agents/{agent_id}/spaces",
+        headers=auth(token),
+    )
+    assert listed.status_code == 200, listed.text
+    assert [s["id"] for s in listed.json()["items"]] == ["f" * 32]
+
+    async with app.state.platform_session_factory() as session:
+        assert await session.get(PlatformSpace, "f" * 32) is not None
+
+
+async def _create_session(client, token, agent_id, space_id=None):
+    body = {} if space_id is None else {"space_id": space_id}
+    return await client.post(
+        f"/api/agents/{agent_id}/sessions",
+        headers=auth(token),
+        json=body,
+    )
+
+
+async def test_create_session_in_explicit_space(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+    space = (
+        await client.post(
+            f"/api/agents/{agent_id}/spaces",
+            headers=auth(token),
+            json={"name": "项目"},
+        )
+    ).json()
+
+    created = await _create_session(client, token, agent_id, space["id"])
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["space_id"] == space["id"]
+
+    records = await app.state.storage.list_sessions(user_id, agent_id)
+    record = next(r for r in records if r.id == body["session_id"])
+    assert record.config.workspace_id == space["id"]
+    assert space_dir(app.state.settings, space["id"]).is_dir()
+
+
+async def test_create_session_without_space_makes_temporary_space(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+
+    created = await _create_session(client, token, agent_id)
+    assert created.status_code == 201, created.text
+    space_id = created.json()["space_id"]
+
+    async with app.state.platform_session_factory() as session:
+        space = await session.get(PlatformSpace, space_id)
+    assert space is not None
+    assert space.auto_created is True
+    assert space.user_id == user_id
+    assert space.agent_id == agent_id
+
+
+async def test_cannot_create_session_in_another_users_space(client, app):
+    _, bob_token, _, agent_id = await _setup(client, app, "bob")
+    space = (
+        await client.post(
+            f"/api/agents/{agent_id}/spaces",
+            headers=auth(bob_token),
+            json={"name": "bob"},
+        )
+    ).json()
+
+    carol_token, _, _ = await _add_user(client, app, "carol", agent_id)
+    denied = await _create_session(client, carol_token, agent_id, space["id"])
+    assert denied.status_code == 404, denied.text

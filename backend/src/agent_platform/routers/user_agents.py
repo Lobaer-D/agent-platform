@@ -1,8 +1,11 @@
 import secrets
+import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +16,7 @@ from agentscope.state import AgentState
 
 from ..auth import get_current_user
 from ..db import get_session
-from ..models import AgentAssignment, AgentSettings
+from ..models import AgentAssignment, AgentSettings, PlatformSpace
 from ..presets import AgentPreset, PresetSkill, load_preset
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
@@ -205,10 +208,27 @@ async def _apply_workspace(
     return warnings
 
 
+class CreateAgentSessionIn(BaseModel):
+    """Optional body for session creation."""
+
+    space_id: str | None = None
+
+
+def _temporary_space(user_id: str, agent_id: str) -> PlatformSpace:
+    return PlatformSpace(
+        id=uuid.uuid4().hex,
+        user_id=user_id,
+        agent_id=agent_id,
+        name=f"临时空间 {datetime.now():%m-%d %H:%M}",
+        auto_created=True,
+    )
+
+
 @router.post("/{agent_id}/sessions", status_code=201)
 async def create_agent_session(
     agent_id: str,
     request: Request,
+    body: CreateAgentSessionIn | None = None,
     user: dict = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -252,13 +272,21 @@ async def create_agent_session(
                 detail=f"智能体配置引用的凭据已不存在：{credential_id}",
             )
 
-    manager = request.app.state.workspace_manager
     session_id = secrets.token_hex(16)
-    workspace_id = await manager.assign_workspace_id(
-        user_id=user["id"],
-        agent_id=agent_id,
-        session_id=session_id,
-    )
+    if body is not None and body.space_id:
+        space = await session.get(PlatformSpace, body.space_id)
+        if (
+            space is None
+            or space.user_id != user["id"]
+            or space.agent_id != agent_id
+        ):
+            raise HTTPException(status_code=404, detail="空间不存在")
+    else:
+        space = _temporary_space(user["id"], agent_id)
+        session.add(space)
+        await session.commit()
+
+    workspace_id = space.id
     config = SessionConfig(
         workspace_id=workspace_id,
         chat_model_config=preset.chat_model_config,
@@ -292,6 +320,6 @@ async def create_agent_session(
     )
     return {
         "session_id": record.id,
-        "workspace_id": workspace_id,
+        "space_id": space.id,
         "warnings": warnings,
     }
