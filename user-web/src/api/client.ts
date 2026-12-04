@@ -70,10 +70,7 @@ export type ApiRequestOptions = Pick<
 /** Reported when `timeoutMs` elapses. Real 408s come from a server, so either way the request did not complete in time. */
 export const TIMEOUT_STATUS = 408;
 
-function buildHeaders(
-	hasJsonBody: boolean,
-	_userId?: string,
-): Record<string, string> {
+function buildHeaders(hasJsonBody: boolean): Record<string, string> {
 	const headers: Record<string, string> = {};
 	const token = localStorage.getItem(TOKEN_KEY);
 	if (token) headers.Authorization = `Bearer ${token}`;
@@ -110,7 +107,6 @@ async function streamRequest(path: string, options: RequestOptions = {}): Promis
 		signal,
 		silent = false,
 		baseUrl,
-		userId,
 		timeoutMs,
 	} = options;
 	const url = new URL(path, baseUrl ?? getBaseUrl());
@@ -129,7 +125,7 @@ async function streamRequest(path: string, options: RequestOptions = {}): Promis
 		const isFormData = body instanceof FormData;
 		res = await fetch(url.toString(), {
 			method,
-			headers: buildHeaders(body !== undefined && !isFormData, userId),
+			headers: buildHeaders(body !== undefined && !isFormData),
 			body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
 			signal: combined,
 		});

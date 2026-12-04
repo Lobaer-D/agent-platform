@@ -1,7 +1,7 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 
-import { CLIENT_BUILTIN_TOOL_NAMES } from './client-external-tool-definitions.ts';
 import type { ClientExternalToolDefinition } from '../api/types.ts';
+import { CLIENT_BUILTIN_TOOL_NAMES } from './client-external-tool-definitions.ts';
 
 export const CLIENT_EXTERNAL_TOOL_STORAGE_KEY = 'agentscope.client-external-tools.v1';
 
