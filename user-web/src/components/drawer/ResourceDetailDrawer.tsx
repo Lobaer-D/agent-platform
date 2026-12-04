@@ -14,6 +14,7 @@ import {
 import { Separator } from '@/components/ui/separator.tsx';
 import { Spinner } from '@/components/ui/spinner.tsx';
 import { useTranslation } from '@/i18n/useI18n';
+import { toBeijingWallClock } from '@/lib/time';
 
 /**
  * What the drawer needs, flattened out of whichever shape it came from — a
@@ -122,7 +123,7 @@ export function ResourceDetailDrawer({
 						{skill?.updated_at && (
 							<Fact label={t('skill.updatedLabel')}>
 								{/* Reported in seconds; Date wants millis. */}
-								{new Date(skill.updated_at * 1000).toLocaleDateString()}
+								{toBeijingWallClock(new Date(skill.updated_at * 1000)).toLocaleDateString()}
 							</Fact>
 						)}
 						{/* Explicit null check: a hub that counts installs and

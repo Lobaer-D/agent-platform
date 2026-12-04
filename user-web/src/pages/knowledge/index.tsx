@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import { Ellipsis, Files, FlaskConical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,6 +41,7 @@ import {
 	SidebarMenuItem,
 } from '@/components/ui/sidebar.tsx';
 import { useKnowledgeBases } from '@/hooks/useKnowledgeBases.ts';
+import { formatBeijing } from '@/lib/time';
 
 interface DetailPanelProps {
 	knowledgeBase?: KnowledgeBaseView;
@@ -177,7 +177,7 @@ function ConfigCard({ knowledgeBase }: { knowledgeBase: KnowledgeBaseView }) {
 				)}
 				<ConfigItem
 					label={t('knowledge.config.createdAt')}
-					value={format(new Date(knowledgeBase.created_at), 'yyyy-MM-dd HH:mm')}
+					value={formatBeijing(knowledgeBase.created_at, 'yyyy-MM-dd HH:mm')}
 				/>
 			</div>
 		</div>

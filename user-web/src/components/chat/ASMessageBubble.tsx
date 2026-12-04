@@ -9,7 +9,6 @@ import type {
 	ToolCallBlock,
 	ToolResultBlock,
 } from '@agentscope-ai/agentscope/message';
-import { format, isToday } from 'date-fns';
 import {
 	ArrowDown,
 	ArrowUp,
@@ -54,6 +53,7 @@ import {
 import { Message, MessageFooter, MessageContent } from '@/components/ui/message';
 import { useAudioBlock, useReplayController } from '@/context/AudioContext';
 import { useTranslation } from '@/i18n/useI18n';
+import { formatBeijing, isBeijingToday, parseServerDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { copyToClipboard, formatNumber, formatTime } from '@/utils/common';
 import 'streamdown/styles.css';
@@ -97,11 +97,11 @@ interface SteeringMessageBubbleProps {
 }
 
 function MessageTime({ createdAt }: { createdAt: string }) {
-	const date = new Date(createdAt);
-	if (Number.isNaN(date.getTime())) return null;
+	const date = parseServerDate(createdAt);
+	if (!date) return null;
 	return (
 		<time dateTime={createdAt} className="invisible whitespace-nowrap tabular-nums">
-			{format(date, isToday(date) ? 'HH:mm' : 'yyyy-MM-dd HH:mm')}
+			{formatBeijing(date, isBeijingToday(date) ? 'HH:mm' : 'yyyy-MM-dd HH:mm')}
 		</time>
 	);
 }
@@ -531,8 +531,8 @@ function ASMessageBubbleComponent({ message, onOpenArtifact }: MessageBubbleProp
 		.map((b) => b.text)
 		.join('\n\n');
 
-	const startMs = new Date(message.created_at).getTime();
-	const endMs = isRunning ? now : new Date(message.finished_at!).getTime();
+	const startMs = parseServerDate(message.created_at)?.getTime() ?? now;
+	const endMs = isRunning ? now : (parseServerDate(message.finished_at!)?.getTime() ?? now);
 	const elapsedSeconds = Math.max(0, (endMs - startMs) / 1000);
 	const elapsedText = formatTime(elapsedSeconds);
 
@@ -648,8 +648,8 @@ function ThinkingBlockView({ block }: { block: ThinkingBlock }) {
 		return () => clearInterval(id);
 	}, [isRunning]);
 
-	const startMs = new Date(block.created_at).getTime();
-	const endMs = isRunning ? now : new Date(block.finished_at!).getTime();
+	const startMs = parseServerDate(block.created_at)?.getTime() ?? now;
+	const endMs = isRunning ? now : (parseServerDate(block.finished_at!)?.getTime() ?? now);
 	const elapsedSeconds = Math.max(0, (endMs - startMs) / 1000);
 	const elapsedText = formatTime(elapsedSeconds);
 	return (

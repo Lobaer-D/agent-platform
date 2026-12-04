@@ -11,6 +11,7 @@ import { Field } from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useSchedules } from '@/hooks/useSchedules';
 import { useTranslation } from '@/i18n/useI18n';
+import { parseServerDate } from '@/lib/time';
 import { EmptyState } from '@/pages/schedule/empty-state';
 import { ScheduleCard } from '@/pages/schedule/schedule-card';
 import { ScheduleDetailDrawer } from '@/pages/schedule/schedule-detail-drawer';
@@ -22,8 +23,8 @@ function scheduleHasOccurrencesInRange(
 ): boolean {
 	const { data } = schedule;
 	try {
-		const startTs = new Date(data.started_at).getTime();
-		const endTs = data.ended_at ? new Date(data.ended_at).getTime() : null;
+		const startTs = parseServerDate(data.started_at)?.getTime() ?? 0;
+		const endTs = parseServerDate(data.ended_at)?.getTime() ?? null;
 		const start = Math.max(startOfDay(rangeStart).getTime(), startTs);
 		const end = Math.min(endOfDay(rangeEnd).getTime(), endTs ?? Infinity);
 

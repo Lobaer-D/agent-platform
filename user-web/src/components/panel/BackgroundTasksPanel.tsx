@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useTranslation } from '@/i18n/useI18n';
+import { parseServerDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { copyToClipboard } from '@/utils/common';
 
@@ -33,14 +34,13 @@ function BackgroundTaskRow({ task, now }: { task: BackgroundTaskInfo; now: numbe
 	const { t, i18n } = useTranslation();
 	const [copied, setCopied] = useState(false);
 	const Icon = STATUS_ICONS[task.status];
-	const started = new Date(task.started_at).getTime();
-	const ended = task.completed_at ? new Date(task.completed_at).getTime() : now;
+	const started = parseServerDate(task.started_at)?.getTime() ?? now;
+	const ended = parseServerDate(task.completed_at)?.getTime() ?? now;
 	const duration = formatDistanceStrict(started, Math.max(started, ended), {
 		locale: i18n.language.startsWith('zh') ? zhCN : enUS,
 	});
-	const executionStarted = task.execution_started_at
-		? Date.parse(task.execution_started_at)
-		: null;
+	const executionStarted =
+		parseServerDate(task.execution_started_at)?.getTime() ?? null;
 	const totalDuration =
 		executionStarted !== null
 			? formatDistanceStrict(executionStarted, Math.max(executionStarted, ended), {

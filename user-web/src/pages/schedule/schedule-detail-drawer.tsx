@@ -19,6 +19,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useAgents } from '@/hooks/useAgents';
 import { useTranslation } from '@/i18n/useI18n';
+import { beijingLocaleString } from '@/lib/time';
 
 interface ScheduleDetailDrawerProps {
 	schedule: ScheduleRecord | null;
@@ -103,11 +104,13 @@ export function ScheduleDetailDrawer({
 		},
 		{
 			title: t('schedule.createdAt'),
-			content: new Date(schedule.created_at).toLocaleString(),
+			content: beijingLocaleString(schedule.created_at),
 		},
 		{
 			title: t('schedule.end_at'),
-			content: data.ended_at ? new Date(data.ended_at).toLocaleString() : t('common.noData'),
+			content: data.ended_at
+				? beijingLocaleString(data.ended_at)
+				: t('common.noData'),
 		},
 		{
 			title: t('common.agent'),
@@ -181,7 +184,7 @@ export function ScheduleDetailDrawer({
 											}}
 										>
 											<span className="text-muted-foreground">
-												{new Date(session.created_at).toLocaleString()}
+												{beijingLocaleString(session.created_at)}
 											</span>
 											<StatusBadge status="completed" />
 										</div>

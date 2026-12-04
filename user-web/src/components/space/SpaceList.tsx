@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import { ChevronRight, Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -24,6 +23,7 @@ import {
 	SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { useTranslation } from '@/i18n/useI18n';
+import { formatBeijing } from '@/lib/time';
 
 interface Props {
 	spaces: Space[];
@@ -140,7 +140,7 @@ export function SpaceList({
 											session={view.session}
 											active={activeSessionId === view.session.id}
 											showSourceIcon={showSourceIcons}
-											badgeText={format(new Date(view.session.created_at), 'HH:mm')}
+											badgeText={formatBeijing(view.session.created_at, 'HH:mm')}
 											onOpen={() => onOpenSession(view.session)}
 											onRename={() => onRenameSession(view.session)}
 											onDelete={() => onDeleteSession(view.session)}
@@ -171,7 +171,7 @@ export function SpaceList({
 										session={view.session}
 										active={activeSessionId === view.session.id}
 										showSourceIcon={showSourceIcons}
-										badgeText={format(new Date(view.session.created_at), 'MMM dd')}
+										badgeText={formatBeijing(view.session.created_at, 'MMM dd')}
 										onOpen={() => onOpenSession(view.session)}
 										onRename={() => onRenameSession(view.session)}
 										onDelete={() => onDeleteSession(view.session)}

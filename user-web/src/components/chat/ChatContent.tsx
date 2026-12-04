@@ -49,6 +49,7 @@ import {
 	type ClientExternalToolResult,
 } from '@/lib/client-external-tools';
 import { getPendingHitlCalls } from '@/lib/pendingToolCalls';
+import { BEIJING_TIME_ZONE, formatBeijing, parseServerDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 /** How long a load may run before it is worth showing a spinner. */
@@ -69,12 +70,13 @@ const TIME_MARKER_GAP_MS = 10 * 60 * 1000;
  * rather than out of a hand-written pattern per locale.
  */
 function markerStamp(at: Date, previous: Date, language: string): string {
-	const sameDay = at.toDateString() === previous.toDateString();
+	const sameDay = formatBeijing(at, 'yyyy-MM-dd') === formatBeijing(previous, 'yyyy-MM-dd');
 	return new Intl.DateTimeFormat(language, {
 		...(sameDay ? {} : { month: 'short', day: 'numeric' }),
 		hour: '2-digit',
 		minute: '2-digit',
 		hour12: false,
+		timeZone: BEIJING_TIME_ZONE,
 	}).format(at);
 }
 
@@ -370,9 +372,13 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 							<MessageScrollerContent>
 								{msgs.map((message, index) => {
 									const previous = msgs[index - 1];
-									const at = new Date(message.created_at);
+									const at =
+										parseServerDate(message.created_at) ??
+										new Date(message.created_at);
 									const previousAt = previous
-										? new Date(previous.finished_at ?? previous.created_at)
+										? (parseServerDate(
+												previous.finished_at ?? previous.created_at,
+											) ?? new Date(previous.finished_at ?? previous.created_at))
 										: at;
 									return (
 										<MessageScrollerItem

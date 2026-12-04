@@ -5,6 +5,7 @@ import type { ScheduleRecord } from '@/api';
 import { Badge } from '@/components/ui/badge';
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { useTranslation } from '@/i18n/useI18n';
+import { beijingLocaleDate } from '@/lib/time';
 
 interface ScheduleCardProps {
 	schedule: ScheduleRecord;
@@ -30,11 +31,11 @@ export function ScheduleCard({ schedule, onClick }: ScheduleCardProps) {
 					)}
 					<Badge variant="link" className="pl-0">
 						<Calendar data-icon="inline-start" />
-						{new Date(data.started_at).toLocaleDateString()}
+						{beijingLocaleDate(data.started_at)}
 						{data.ended_at && (
 							<div className="flex items-center gap-1">
 								<ArrowRight className="size-3 text-muted-foreground" />
-								{new Date(data.ended_at).toLocaleDateString()}
+								{beijingLocaleDate(data.ended_at)}
 							</div>
 						)}
 						<div>{parsed.time}</div>

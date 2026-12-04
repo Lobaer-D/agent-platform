@@ -9,6 +9,7 @@ import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useSchedules } from '@/hooks/useSchedules';
 import { useTranslation } from '@/i18n/useI18n';
+import { parseServerDate } from '@/lib/time';
 import { CalendarTabPage } from '@/pages/schedule/calendar-tab-page';
 import { CreateScheduleDialog } from '@/pages/schedule/create-schedule-dialog';
 import { ListTabPage } from '@/pages/schedule/list-tab-page';
@@ -26,8 +27,8 @@ function expandScheduleToEvents(
 			currentDate: rangeStart,
 			endDate: rangeEnd,
 		});
-		const startTs = new Date(data.started_at).getTime();
-		const endTs = data.ended_at ? new Date(data.ended_at).getTime() : null;
+		const startTs = parseServerDate(data.started_at)?.getTime() ?? 0;
+		const endTs = parseServerDate(data.ended_at)?.getTime() ?? null;
 		while (interval.hasNext()) {
 			const date = interval.next().toDate();
 			const ts = date.getTime();

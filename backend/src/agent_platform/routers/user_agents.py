@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -215,11 +215,14 @@ class CreateAgentSessionIn(BaseModel):
 
 
 def _temporary_space(user_id: str, agent_id: str) -> PlatformSpace:
+    # The container runs in UTC; name temporary spaces in Beijing time,
+    # matching what the user-web timestamps show.
+    beijing_time = datetime.now(timezone(timedelta(hours=8)))
     return PlatformSpace(
         id=uuid.uuid4().hex,
         user_id=user_id,
         agent_id=agent_id,
-        name=f"临时空间 {datetime.now():%m-%d %H:%M}",
+        name=f"临时空间 {beijing_time:%m-%d %H:%M}",
         auto_created=True,
     )
 
