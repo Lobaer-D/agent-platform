@@ -119,7 +119,7 @@ async def _buffer_json_body(
     )
     try:
         body: object = json.loads(raw or b"{}")
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         body = {}
     index = 0
 
