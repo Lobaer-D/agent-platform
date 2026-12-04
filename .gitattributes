@@ -1,0 +1,6 @@
+# Shell 脚本与 Docker 文件必须保持 LF，否则在容器 / WSL 中会执行失败。
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf
+docker/** text eol=lf
+docker-compose.yml text eol=lf

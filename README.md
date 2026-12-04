@@ -5,33 +5,109 @@
 ## 组成
 
 - `backend/`：FastAPI 主应用，复用 `agentscope.app.create_app()`，提供 JWT 认证、用户/分配/统计/审计 API
-- `admin-web/`：管理端（React + Ant Design），端口 5174
-- `user-web/`：用户端（改造自 AgentScope web_ui），端口 5173
+- `admin-web/`：管理端（React + Ant Design），开发端口 5174
+- `user-web/`：用户端（改造自 AgentScope web_ui），开发端口 5173
+- `docker/`：后端与两个前端的 Dockerfile、nginx 配置
+- `scripts/`：一键构建 / 启动 / 停止 / 查看日志的 bash 脚本
 - `agentscope-main/`：可选的 AgentScope 本地源码，仅作参考；后端依赖从 PyPI 安装（`agentscope>=2.0.12,<2.1`），不纳入 git
 
 ## 环境要求
 
-- Python ≥ 3.11
-- Node ≥ 20，pnpm
-- uv
-- Docker（PostgreSQL 与 Redis）
+- Docker ≥ 24 与 Docker Compose v2（一键部署方式）
+- 本地开发另需：Python ≥ 3.11、uv、Node ≥ 20、pnpm
 
-## 启动
+## 方式一：Docker 一键部署（推荐）
+
+### 1. 准备环境变量
+
+```bash
+cp .env.example .env
+```
+
+`.env.example` 中每一项都有中文注释，主要包括：
+
+| 变量 | 作用 | 默认值 |
+| --- | --- | --- |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | PostgreSQL 用户名 / 密码 / 库名 | `platform` |
+| `BACKEND_PORT` | 后端 API 直连端口 | `8000` |
+| `ADMIN_WEB_PORT` | 管理端访问端口 | `8080` |
+| `USER_WEB_PORT` | 用户端访问端口 | `8081` |
+| `JWT_SECRET` | JWT 签名密钥，生产环境务必修改 | `change-me-in-production` |
+| `JWT_EXPIRE_MINUTES` | 登录令牌有效期（分钟） | `10080`（7 天） |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 首次启动创建的管理员账号 | `admin` / `admin123` |
+| `AUTO_CREATE_TABLES` | 启动时自动建表 | `true` |
+| `RUN_MIGRATIONS` | 启动时先执行 `alembic upgrade head` | `false` |
+| `CORS_ORIGINS` | 允许跨域的前端来源（直连后端时使用） | 三个本地地址 |
+| `UV_IMAGE` | 后端构建使用的 uv 镜像（内网可替换） | `ghcr.io/astral-sh/uv:0.8` |
+
+`DATABASE_URL`、`REDIS_URL` 由 compose 根据上面的配置自动生成，无需手写。
+
+### 2. 一键构建并启动
+
+```bash
+./scripts/up.sh
+```
+
+等价于：
+
+```bash
+docker compose up -d --build
+```
+
+首次启动会自动建表并创建管理员账号。启动完成后访问：
+
+- 管理端：<http://localhost:8080/admin/>
+- 用户端：<http://localhost:8081/>
+- 后端健康检查：<http://localhost:8000/health>
+
+管理员默认账号：`admin` / `admin123`（以 `.env` 为准，生产环境务必修改）。
+
+### 3. 常用命令
+
+```bash
+./scripts/build.sh                 # 只构建镜像
+./scripts/start.sh                 # 只启动服务（不重新构建）
+./scripts/down.sh                  # 停止并删除容器（保留数据）
+./scripts/down.sh --volumes        # 连同数据卷一起删除（清空数据库）
+./scripts/logs.sh                  # 查看全部服务日志
+./scripts/logs.sh backend          # 只看后端日志
+
+# 不使用脚本时也可以直接使用 compose：
+docker compose build               # 构建镜像
+docker compose up -d               # 启动服务
+docker compose ps                  # 查看状态
+docker compose logs -f backend     # 查看后端日志
+```
+
+### 4. 服务与数据
+
+| 服务 | 容器端口 | 说明 |
+| --- | --- | --- |
+| `backend` | 8000 | FastAPI + AgentScope 运行时 |
+| `admin-web` | 80 | nginx 托管管理端静态文件，并把 API 反向代理到 `backend:8000` |
+| `user-web` | 80 | nginx 托管用户端静态文件，并把 API 反向代理到 `backend:8000` |
+| `postgres` | 5432 | 平台数据库（仅容器网络内使用） |
+| `redis` | 6379 | 消息总线（仅容器网络内使用） |
+
+数据卷：
+
+- `pgdata`：PostgreSQL 数据
+- `redisdata`：Redis AOF 数据
+- `backend_data`：挂载到后端 `/app/data`，保存工作区、Qdrant 向量库、预设技能包
+
+## 方式二：本地开发
 
 ### 0. 基础设施
 
 ```bash
-docker compose up -d
+docker compose up -d postgres redis
 ```
-
-默认启动 PostgreSQL 16（`platform/platform@localhost:5432/platform`）与
-Redis 7（`localhost:6379`）。
 
 ### 1. 后端
 
 ```bash
 cd backend
-cp ../.env.example .env
+cp .env.example .env      # 所有后端环境变量都在这里配置
 uv sync
 uv run python -m agent_platform
 ```
@@ -72,22 +148,11 @@ pnpm dev
    - 语音（TTS / ASR / 实时语音）
    - 知识库
    - MCP（手动填写配置，或从 MCP 源安装）
-   - 技能（上传压缩包，或从 ClawHub 安装）
+   - 技能（上传压缩包，或从社区安装：ClawHub / SkillHub）
 4. 管理端 → 用户管理：新建普通用户
 5. 对用户点击"分配智能体"，把上一步的智能体移到右侧
 6. 用户端用该用户登录，新建会话即自动套用管理端配置；用户不能修改模型、
    MCP、技能、知识库或语音设置
-
-## 生产部署
-
-- `DATABASE_URL` 指向 PostgreSQL：`postgresql+asyncpg://user:pass@host:5432/platform`
-- `REDIS_URL` 指向 Redis；多进程部署必须使用 Redis 消息总线
-- `AUTO_CREATE_TABLES=false`，部署时执行：
-  ```bash
-  cd backend
-  uv run alembic upgrade head
-  ```
-- 构建前端后设置 `USER_WEB_DIST`、`ADMIN_WEB_DIST` 为 `dist` 绝对路径，后端会托管静态文件
 
 ## 测试
 
@@ -102,5 +167,7 @@ uv run pytest -v
 backend/      FastAPI + 平台表 + AgentScope 运行时
 admin-web/    管理端
 user-web/     用户端
+docker/       镜像构建与 nginx 配置
+scripts/      一键构建 / 启动 / 停止 / 日志脚本
 docs/         设计文档与实施计划
 ```
