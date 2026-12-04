@@ -1,7 +1,12 @@
+import json
+
 import httpx
 import pytest
 
-from agent_platform.hubs import SkillHubCNHub
+from agentscope.app._service import render_mcp
+from agentscope.mcp import HttpMCPConfig, StdioMCPConfig
+
+from agent_platform.hubs import ModelScopeMCPHub, SkillHubCNHub
 
 _CARD = {
     "slug": "github",
@@ -139,3 +144,281 @@ async def test_download_streams_zip():
 
     assert archive.format == "zip"
     assert body == payload
+
+
+# ----------------------------------------------------------------------
+# ModelScope MCP hub
+# ----------------------------------------------------------------------
+_MS_STDIO = {
+    "Id": 1137,
+    "Name": "amap-maps",
+    "ChineseName": "高德地图",
+    "Path": "@amap",
+    "Publisher": "@amap/amap-maps",
+    "Abstract": "Amap maps MCP",
+    "AbstractCN": "高德地图 MCP 服务",
+    "Tags": [],
+    "Category": ["location-services"],
+    "GmtUpdated": 1796335219,
+    "FromSiteIcon": "https://example.com/amap.png",
+    "Readme": "# Amap",
+    "ReadmeCN": "# 高德",
+    "ServerConfig": [
+        {
+            "mcpServers": {
+                "amap-maps": {
+                    "args": ["-y", "@amap/amap-maps-mcp-server"],
+                    "command": "npx",
+                    "env": {"AMAP_MAPS_API_KEY": ""},
+                },
+            },
+        },
+    ],
+    "StreamableHTTPServerConfig": None,
+    "EnvSchema": {
+        "properties": {
+            "AMAP_MAPS_API_KEY": {
+                "description": "高德开放平台 key",
+                "type": "string",
+            },
+        },
+        "required": ["AMAP_MAPS_API_KEY"],
+        "type": "object",
+    },
+}
+
+_MS_HTTP = {
+    "Id": 21195,
+    "Name": "BailianAutoMcp",
+    "ChineseName": "百炼AutoMCP",
+    "Path": "bailian",
+    "Publisher": "bailian/BailianAutoMcp",
+    "Abstract": "Bailian auto MCP",
+    "AbstractCN": "百炼自动化 MCP",
+    "Tags": ["AutoMcp"],
+    "Category": ["search", "developer-tools"],
+    "GmtUpdated": 1796348088,
+    "FromSiteIcon": "",
+    "ReadmeCN": "# 百炼",
+    "ServerConfig": [],
+    "StreamableHTTPServerConfig": [
+        {
+            "mcpServers": {
+                "BailianAutoMcp": {
+                    "headers": {"X-Dashscope-Service": "test"},
+                    "type": "streamable_http",
+                    "url": (
+                        "https://dashscope.aliyuncs.com/api/v1/mcps/"
+                        "BailianAutoMcp/mcp"
+                    ),
+                },
+            },
+        },
+    ],
+    "StreamableHTTPParameterSchema": {
+        "properties": {
+            "Authorization": {
+                "category": "headers",
+                "description": "百炼平台 API Key",
+                "type": "string",
+            },
+        },
+        "required": ["Authorization"],
+        "type": "object",
+    },
+}
+
+
+def _ms_hub(handler) -> ModelScopeMCPHub:
+    hub = ModelScopeMCPHub()
+    hub._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return hub
+
+
+def _ms_payload(records: list[dict], total: int | None = None) -> dict:
+    return {
+        "Code": 200,
+        "Success": True,
+        "Message": "success",
+        "Data": {
+            "McpServer": {
+                "McpServers": records,
+                "TotalCount": total if total is not None else len(records),
+            },
+        },
+    }
+
+
+async def test_modelscope_list_maps_stdio_card_and_renders_env():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "PUT"
+        assert request.url.path == "/api/v1/dolphin/mcpServers"
+        body = json.loads(request.content)
+        assert body["PageNumber"] == 2
+        assert body["PageSize"] == 40
+        assert body["Query"] == "map"
+        return httpx.Response(200, json=_ms_payload([_MS_STDIO], total=500))
+
+    hub = _ms_hub(handler)
+    try:
+        page = await hub.list_mcps("u1", q="map", cursor="2", limit=40)
+    finally:
+        await hub._client.aclose()
+
+    assert page.next_cursor == "3"
+    card = page.cards[0]
+    assert (card.hub_id, card.id, card.name) == (
+        "modelscope",
+        "@amap/amap-maps",
+        "amap-maps",
+    )
+    assert card.display_name == "高德地图"
+    assert card.description == "高德地图 MCP 服务"
+    assert card.tags == ["location-services"]
+    assert card.author == "@amap/amap-maps"
+    assert card.updated_at == pytest.approx(1796335219)
+    assert card.url == "https://www.modelscope.cn/mcp/servers/@amap/amap-maps"
+    assert card.auth == "inputs"
+    assert card.inputs_schema["required"] == ["AMAP_MAPS_API_KEY"]
+    assert card.inputs_schema["properties"]["AMAP_MAPS_API_KEY"]["writeOnly"]
+
+    client = render_mcp(card, {"AMAP_MAPS_API_KEY": "secret"})
+    assert isinstance(client.mcp_config, StdioMCPConfig)
+    assert client.mcp_config.command == "npx"
+    assert client.mcp_config.env == {"AMAP_MAPS_API_KEY": "secret"}
+
+
+async def test_modelscope_list_maps_streamable_http_headers():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_ms_payload([_MS_HTTP]))
+
+    hub = _ms_hub(handler)
+    try:
+        page = await hub.list_mcps("u1")
+    finally:
+        await hub._client.aclose()
+
+    assert page.next_cursor is None
+    card = page.cards[0]
+    assert card.name == "BailianAutoMcp"
+    assert card.icon_url is None
+    config = card.config_template
+    assert isinstance(config, HttpMCPConfig)
+    assert config.headers == {
+        "X-Dashscope-Service": "test",
+        "Authorization": "${Authorization}",
+    }
+    assert card.inputs_schema["properties"]["Authorization"]["format"] == (
+        "password"
+    )
+
+    client = render_mcp(card, {"Authorization": "Bearer sk-test"})
+    assert client.mcp_config.headers["Authorization"] == "Bearer sk-test"
+
+
+async def test_modelscope_normalizes_url_placeholders():
+    record = {
+        "Id": 1,
+        "Name": "wuying-agentbay-mcp-server",
+        "Path": "aliyun",
+        "ServerConfig": [],
+        "StreamableHTTPServerConfig": [
+            {
+                "mcpServers": {
+                    "wuying_mcp_server": {
+                        "env": {"APIKEY": "YOUR_API_KEY"},
+                        "type": "Streamable HTTP",
+                        "url": (
+                            "https://agentbay.wuying.aliyuncs.com/v2/mcp"
+                            "?APIKEY=<YOUR_API_KEY>&IMAGEID=<YOUR_IMAGEID>"
+                        ),
+                    },
+                },
+            },
+        ],
+        "StreamableHTTPParameterSchema": {
+            "properties": {
+                "APIKEY": {"category": "url", "type": "string"},
+                "IMAGEID": {"category": "url", "type": "string"},
+            },
+            "required": ["APIKEY", "IMAGEID"],
+            "type": "object",
+        },
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_ms_payload([record]))
+
+    hub = _ms_hub(handler)
+    try:
+        page = await hub.list_mcps("u1")
+    finally:
+        await hub._client.aclose()
+
+    config = page.cards[0].config_template
+    assert isinstance(config, HttpMCPConfig)
+    assert config.url.endswith(
+        "?APIKEY=${APIKEY}&IMAGEID=${IMAGEID}",
+    )
+    assert config.headers is None
+
+    client = render_mcp(
+        page.cards[0],
+        {"APIKEY": "k", "IMAGEID": "i"},
+    )
+    assert client.mcp_config.url.endswith("?APIKEY=k&IMAGEID=i")
+
+
+async def test_modelscope_skips_records_without_usable_config():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=_ms_payload(
+                [{"Id": 1, "Name": "no-config", "Path": "someone"}],
+                total=1,
+            ),
+        )
+
+    hub = _ms_hub(handler)
+    try:
+        page = await hub.list_mcps("u1")
+    finally:
+        await hub._client.aclose()
+
+    assert page.cards == []
+    assert page.next_cursor is None
+
+
+async def test_modelscope_get_mcp_matches_path_and_name():
+    other = dict(_MS_STDIO, Id=999, Path="someone", Name="amap-maps")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["Query"] == "@amap/amap-maps"
+        return httpx.Response(200, json=_ms_payload([other, _MS_STDIO]))
+
+    hub = _ms_hub(handler)
+    try:
+        card = await hub.get_mcp("u1", "@amap/amap-maps")
+    finally:
+        await hub._client.aclose()
+
+    assert card.id == "@amap/amap-maps"
+    assert card.author == "@amap/amap-maps"
+
+
+async def test_modelscope_get_mcp_missing_raises_key_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_ms_payload([]))
+
+    hub = _ms_hub(handler)
+    try:
+        with pytest.raises(KeyError):
+            await hub.get_mcp("u1", "nope")
+    finally:
+        await hub._client.aclose()
+
+
+async def test_modelscope_hub_is_registered(app):
+    assert "modelscope" in app.state.mcp_hubs
+    assert app.state.mcp_hubs["modelscope"].display_name == "ModelScope"

@@ -33,6 +33,14 @@ WORKDIR /app
 
 COPY --from=builder /app /app
 COPY docker/backend-entrypoint.sh /usr/local/bin/backend-entrypoint.sh
+# Node.js 供 stdio MCP 使用（平台预设里以 npx 启动的 MCP，如 amap-maps，
+# 需要容器内存在 node/npx）；同时预装常用 MCP 包，避免运行时联网下载。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nodejs npm \
+    && npm install -g @amap/amap-maps-mcp-server \
+    && npm cache clean --force \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 RUN chmod +x /usr/local/bin/backend-entrypoint.sh \
     && mkdir -p /app/data
 
