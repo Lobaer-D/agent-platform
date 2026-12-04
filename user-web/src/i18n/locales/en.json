@@ -364,6 +364,7 @@
 			"label": "Spaces",
 			"newSpace": "New space",
 			"newSession": "New session",
+			"newTemporarySession": "New temporary session",
 			"defaultName": "New space",
 			"legacy": "Previous sessions",
 			"empty": "No spaces yet",

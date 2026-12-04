@@ -1,4 +1,4 @@
-import { MessageSquareDashed, Plus } from 'lucide-react';
+import { ChevronDown, MessageSquareDashed, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -13,6 +13,12 @@ import { AgentSelect } from '@/components/select/AgentSelect';
 import { SpaceList } from '@/components/space/SpaceList';
 import { ChatTourController } from '@/components/tour/ChatTourController';
 import { Button } from '@/components/ui/button';
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Empty, EmptyHeader, EmptyTitle, EmptyMedia } from '@/components/ui/empty';
 import {
 	Sidebar,
@@ -320,15 +326,37 @@ const ChatPageInner = () => {
 						</SidebarGroupLabel>
 						<SidebarGroupContent className="flex min-h-0 flex-1 flex-col">
 							<SidebarMenu className="mb-2 flex flex-col gap-2">
-								<Button
-									id="tour-create-session"
-									onClick={() =>
-										void handleCreateSession(selectedSpaceId ?? undefined)
-									}
-								>
-									<Plus />
-									{t('chat.newSession')}
-								</Button>
+								<div className="flex gap-2">
+									<Button
+										id="tour-create-session"
+										className="flex-1"
+										onClick={() =>
+											void handleCreateSession(selectedSpaceId ?? undefined)
+										}
+									>
+										<Plus />
+										{t('chat.newSession')}
+									</Button>
+									<DropdownMenu>
+										<DropdownMenuTrigger asChild>
+											<Button
+												variant="outline"
+												size="icon"
+												aria-label={t('chat.space.newTemporarySession')}
+											>
+												<ChevronDown />
+											</Button>
+										</DropdownMenuTrigger>
+										<DropdownMenuContent align="end">
+											<DropdownMenuItem
+												onClick={() => void handleCreateSession(undefined)}
+											>
+												<Plus />
+												{t('chat.space.newTemporarySession')}
+											</DropdownMenuItem>
+										</DropdownMenuContent>
+									</DropdownMenu>
+								</div>
 								<Button
 									variant="outline"
 									onClick={() => void handleCreateSpace()}

@@ -364,6 +364,7 @@
 			"label": "空间",
 			"newSpace": "新建空间",
 			"newSession": "新建会话",
+			"newTemporarySession": "新建临时会话",
 			"defaultName": "新空间",
 			"legacy": "历史会话",
 			"empty": "还没有空间",
