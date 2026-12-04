@@ -1,0 +1,44 @@
+import os
+from pathlib import Path
+
+from agent_platform.workspace_manager import SpacedLocalWorkspaceManager
+
+
+async def test_workdir_is_keyed_by_workspace_id(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    workspace_id = "a" * 32
+
+    ws = await manager.get_workspace(
+        "user-1",
+        "agent-1",
+        "session-1",
+        workspace_id,
+    )
+
+    assert Path(ws.workdir).resolve() == (tmp_path / workspace_id).resolve()
+    assert (tmp_path / workspace_id).is_dir()
+    assert not (tmp_path / "agent-1").exists()
+    await manager.close(workspace_id)
+
+
+async def test_same_workspace_id_reuses_instance_and_isolates_dirs(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    first = await manager.get_workspace("u", "agent", "s1", "b" * 32)
+    again = await manager.get_workspace("u", "agent", "s2", "b" * 32)
+    other = await manager.get_workspace("u", "agent", "s3", "c" * 32)
+
+    assert first is again
+    assert first is not other
+    assert os.path.realpath(first.workdir) != os.path.realpath(other.workdir)
+    await manager.close("b" * 32)
+    await manager.close("c" * 32)
+
+
+async def test_create_workspace_uses_workspace_id_directory(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    ws = await manager.create_workspace("user-1", "agent-1", "session-1")
+
+    assert Path(ws.workdir).name == ws.workspace_id
+    assert Path(ws.workdir).is_dir()
+    assert not (tmp_path / "agent-1").exists()
+    await manager.close(ws.workspace_id)
