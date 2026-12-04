@@ -30,6 +30,7 @@ from .routers.admin_market import router as admin_market_router
 from .routers.admin_stats import router as admin_stats_router
 from .routers.admin_users import router as admin_users_router
 from .routers.auth import router as auth_router
+from .routers.spaces import router as spaces_router
 from .routers.user_agents import router as user_agents_router
 from .seed import init_platform_schema, seed_admin
 from .workspace_manager import SpacedLocalWorkspaceManager
@@ -131,6 +132,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_market_router)
     app.include_router(admin_stats_router)
     app.include_router(user_agents_router)
+    app.include_router(spaces_router)
 
     admin_dist = Path(settings.admin_web_dist)
     user_dist = Path(settings.user_web_dist)

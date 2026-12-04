@@ -1,0 +1,169 @@
+from agent_platform.models import PlatformSpace
+from agent_platform.spaces import space_dir
+from tests.test_admin_agents import _seed_credential
+from tests.test_admin_users import _admin_id, _seed_agent
+from tests.test_auth_api import auth, login
+
+
+async def _setup(client, app, username: str = "bob"):
+    """Seed an admin-owned agent bound to a fresh user."""
+    admin_token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Spaces")
+    credential_id = await _seed_credential(app, admin_id)
+
+    bound = await client.put(
+        f"/api/admin/agents/{agent_id}/model?owner_id={admin_id}",
+        headers=auth(admin_token),
+        json={
+            "type": "openai_credential",
+            "credential_id": credential_id,
+            "model": "gpt-4o-mini",
+            "model_class": "",
+            "parameters": {},
+        },
+    )
+    assert bound.status_code == 200, bound.text
+
+    created = await client.post(
+        "/api/admin/users",
+        headers=auth(admin_token),
+        json={"username": username, "password": f"{username}123"},
+    )
+    assert created.status_code == 201, created.text
+    user_id = created.json()["id"]
+
+    assigned = await client.put(
+        f"/api/admin/users/{user_id}/agents",
+        headers=auth(admin_token),
+        json={"agents": [{"owner_id": admin_id, "agent_id": agent_id}]},
+    )
+    assert assigned.status_code == 200, assigned.text
+
+    user_token = await login(client, username, f"{username}123")
+    return admin_token, user_token, user_id, agent_id
+
+
+async def test_create_list_rename_delete_space(client, app):
+    _, token, _, agent_id = await _setup(client, app)
+
+    created = await client.post(
+        f"/api/agents/{agent_id}/spaces",
+        headers=auth(token),
+        json={"name": "项目 A"},
+    )
+    assert created.status_code == 201, created.text
+    space = created.json()
+    assert space["name"] == "项目 A"
+    assert space["session_count"] == 0
+    assert space["auto_created"] is False
+
+    listed = await client.get(
+        f"/api/agents/{agent_id}/spaces",
+        headers=auth(token),
+    )
+    assert listed.status_code == 200, listed.text
+    assert [s["id"] for s in listed.json()["items"]] == [space["id"]]
+
+    renamed = await client.patch(
+        f"/api/agents/{agent_id}/spaces/{space['id']}",
+        headers=auth(token),
+        json={"name": "项目 B"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "项目 B"
+
+    deleted = await client.delete(
+        f"/api/agents/{agent_id}/spaces/{space['id']}",
+        headers=auth(token),
+    )
+    assert deleted.status_code == 204, deleted.text
+
+    listed = await client.get(
+        f"/api/agents/{agent_id}/spaces",
+        headers=auth(token),
+    )
+    assert listed.json()["items"] == []
+
+
+async def test_delete_space_with_files_is_rejected(client, app):
+    _, token, _, agent_id = await _setup(client, app)
+    space = (
+        await client.post(
+            f"/api/agents/{agent_id}/spaces",
+            headers=auth(token),
+            json={"name": "有文件"},
+        )
+    ).json()
+
+    root = space_dir(app.state.settings, space["id"])
+    root.mkdir(parents=True)
+    (root / "notes.txt").write_text("hello", encoding="utf-8")
+
+    deleted = await client.delete(
+        f"/api/agents/{agent_id}/spaces/{space['id']}",
+        headers=auth(token),
+    )
+    assert deleted.status_code == 409, deleted.text
+    assert "文件" in deleted.json()["detail"]
+
+
+async def test_auto_created_empty_space_is_cleaned_on_list(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+    async with app.state.platform_session_factory() as session:
+        session.add(
+            PlatformSpace(
+                id="e" * 32,
+                user_id=user_id,
+                agent_id=agent_id,
+                name="临时空间",
+                auto_created=True,
+            )
+        )
+        await session.commit()
+
+    listed = await client.get(
+        f"/api/agents/{agent_id}/spaces",
+        headers=auth(token),
+    )
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["items"] == []
+
+    async with app.state.platform_session_factory() as session:
+        assert await session.get(PlatformSpace, "e" * 32) is None
+
+
+async def test_space_id_is_not_accessible_by_another_user(client, app):
+    _, bob_token, _, agent_id = await _setup(client, app, "bob")
+    space = (
+        await client.post(
+            f"/api/agents/{agent_id}/spaces",
+            headers=auth(bob_token),
+            json={"name": "bob 的空间"},
+        )
+    ).json()
+
+    carol_token, _, _ = await _add_user(client, app, "carol", agent_id)
+    denied = await client.patch(
+        f"/api/agents/{agent_id}/spaces/{space['id']}",
+        headers=auth(carol_token),
+        json={"name": "偷改"},
+    )
+    assert denied.status_code == 404, denied.text
+
+
+async def _add_user(client, app, username: str, agent_id: str):
+    admin_token = await login(client)
+    admin_id = await _admin_id(app)
+    created = await client.post(
+        "/api/admin/users",
+        headers=auth(admin_token),
+        json={"username": username, "password": f"{username}123"},
+    )
+    user_id = created.json()["id"]
+    await client.put(
+        f"/api/admin/users/{user_id}/agents",
+        headers=auth(admin_token),
+        json={"agents": [{"owner_id": admin_id, "agent_id": agent_id}]},
+    )
+    return await login(client, username, f"{username}123"), user_id, agent_id
