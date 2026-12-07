@@ -1,7 +1,7 @@
 # OpenSandbox 沙箱服务接入方案
 
 > 记录时间：2026-12-04
-> 状态：方案（未实施）
+> 状态：Phase 1 已实施（本地 pvc 模式）
 > 关联文档：[存储与数据卷](storage-and-volumes.md)
 
 ## 1. 目标
@@ -258,6 +258,14 @@ AgentScope 自己的 `/workspace/directories`、`/workspace/files` 已经通过 
 **Phase 1：本地可用**
 
 依赖 + 配置开关 + `MountedOpenSandboxWorkspace` / Manager + pvc 挂载 + 路径守卫 + 本地 OpenSandbox compose profile。
+
+Phase 1 操作步骤：
+
+1. 在 .env 设置 SANDBOX_BACKEND=opensandbox；本机 Docker Hub 不可达时
+   同时设置 SANDBOX_IMAGE=python:3.12-slim-bookworm。
+2. 启动：docker compose --profile sandbox up -d --build
+3. 验收：docker compose exec -e SANDBOX_BACKEND=opensandbox backend
+   python scripts/verify_opensandbox.py
 
 **Phase 2：生产远程**
 
