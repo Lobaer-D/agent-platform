@@ -18,5 +18,5 @@ async def get_user_workspace_root(
     再往上就是其他用户的数据，中间件会拒绝。
     """
     return {
-        "path": request.app.state.workspace_manager.user_root_dir(user["id"]),
+        "path": request.app.state.workspace_manager.file_root(user["id"]),
     }

@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 from typing import Any, Callable
 from urllib.parse import parse_qs
 
@@ -226,20 +225,12 @@ class AuthMiddleware:
             # Missing sessions and unbound workspaces are upstream concerns.
             return True
         try:
-            user_root = os.path.realpath(manager.user_root_dir(user["id"]))
-            workspace_root = os.path.realpath(
-                manager.workspace_dir(user["id"], record.config.workspace_id)
+            return manager.is_file_path_allowed(
+                user["id"],
+                record.config.workspace_id,
+                path_value,
             )
-        except ValueError:
-            return False
-        candidate = os.path.realpath(
-            path_value
-            if os.path.isabs(path_value)
-            else os.path.join(workspace_root, path_value)
-        )
-        try:
-            return os.path.commonpath([user_root, candidate]) == user_root
-        except ValueError:  # different drives on Windows
+        except Exception:
             return False
 
     async def __call__(self, scope, receive, send):
