@@ -20,13 +20,14 @@ name = "agent-platform-backend"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "agentscope", extra = ["storage-redis", "storage-sql", "vdb-qdrant"] },
+    { name = "agentscope", extra = ["storage-redis", "storage-sql", "vdb-qdrant", "workspace-opensandbox"] },
     { name = "aiosqlite" },
     { name = "alembic" },
     { name = "apscheduler" },
     { name = "asyncpg" },
     { name = "bcrypt" },
     { name = "fastapi" },
+    { name = "opensandbox" },
     { name = "pydantic-settings" },
     { name = "pyjwt" },
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -43,13 +44,14 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentscope", extras = ["storage-sql", "storage-redis", "vdb-qdrant"], specifier = ">=2.0.12,<2.1" },
+    { name = "agentscope", extras = ["storage-sql", "storage-redis", "vdb-qdrant", "workspace-opensandbox"], specifier = ">=2.0.12,<2.1" },
     { name = "aiosqlite" },
     { name = "alembic", specifier = ">=1.13" },
     { name = "apscheduler" },
     { name = "asyncpg" },
     { name = "bcrypt" },
     { name = "fastapi" },
+    { name = "opensandbox", specifier = ">=1.3,<2" },
     { name = "pydantic-settings" },
     { name = "pyjwt" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
@@ -116,6 +118,9 @@ storage-sql = [
 ]
 vdb-qdrant = [
     { name = "qdrant-client" },
+]
+workspace-opensandbox = [
+    { name = "opensandbox" },
 ]
 
 [[package]]
@@ -2191,6 +2196,24 @@ wheels = [
 ]
 
 [[package]]
+name = "opensandbox"
+version = "1.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "attrs" },
+    { name = "httpcore" },
+    { name = "httpx" },
+    { name = "httpx-sse" },
+    { name = "opentelemetry-api" },
+    { name = "pydantic" },
+    { name = "python-dateutil" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/be/33/441651f3d0f8aebc12ca2e3d6c59a697b635c0c75e911af3369605f71d14/opensandbox-1.3.0.tar.gz", hash = "sha256:1179432e5a79f50e58cda052d7b1c8b1541ec9d54e4699b471ae98f7d49490dc", size = 342074, upload-time = "2026-11-30T08:01:18.956Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2e/fa/8841a9a744a6c16c8fa0acf2d2b88a8cc7640b084dd9e5b144711a80b5cc/opensandbox-1.3.0-py3-none-any.whl", hash = "sha256:964b566084637dd6061bf027a35868a4fc2bf41262274ec3c2fe342ec6b3e5f6", size = 746961, upload-time = "2026-11-30T08:01:17.545Z" },
+]
+
+[[package]]
 name = "opentelemetry-api"
 version = "1.45.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2754,6 +2777,18 @@ wheels = [
 ]
 
 [[package]]
+name = "python-dateutil"
+version = "2.9.0.post0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "six" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/66/c0/0c8b6ad9f17a802ee498c46e004a0eb49bc148f2fd230864601a86dcf6db/python-dateutil-2.9.0.post0.tar.gz", hash = "sha256:37dd54208da7e1cd875388217d5e00ebd4179249f90fb72437e91a35459a0ad3", size = 342432, upload-time = "2024-03-01T18:36:20.211Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl", hash = "sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427", size = 229892, upload-time = "2024-03-01T18:36:18.57Z" },
+]
+
+[[package]]
 name = "python-dotenv"
 version = "1.2.4"
 source = { registry = "https://pypi.org/simple" }
@@ -3260,6 +3295,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b0/d4/bfa032f961103eba93de583b161f0e6a5b63cebb8f2c7d0c6e6efe1e3d2e/simple_websocket-1.1.0.tar.gz", hash = "sha256:7939234e7aa067c534abdab3a9ed933ec9ce4691b0713c78acb195560aa52ae4", size = 17300, upload-time = "2024-10-10T22:39:31.412Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/52/59/0782e51887ac6b07ffd1570e0364cf901ebc36345fea669969d2084baebb/simple_websocket-1.1.0-py3-none-any.whl", hash = "sha256:4af6069630a38ed6c561010f0e11a5bc0d4ca569b36306eb257cd9a192497c8c", size = 13842, upload-time = "2024-10-10T22:39:29.645Z" },
+]
+
+[[package]]
+name = "six"
+version = "1.17.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68a0e064b6af791aa332cf192da575fd474ed7d6f16a2/six-1.17.0.tar.gz", hash = "sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81", size = 34031, upload-time = "2024-12-04T17:35:28.174Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
 ]
 
 [[package]]

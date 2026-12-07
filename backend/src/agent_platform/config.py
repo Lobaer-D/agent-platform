@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +22,20 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:5174"
     user_web_dist: str = ""
     admin_web_dist: str = ""
+
+    sandbox_backend: Literal["local", "opensandbox"] = "local"
+    sandbox_domain: str = "opensandbox-server:8090"
+    sandbox_protocol: Literal["http", "https"] = "http"
+    sandbox_api_key: str = ""
+    sandbox_image: str = "python:3.11-slim"
+    sandbox_mount_mode: Literal["pvc", "host"] = "pvc"
+    sandbox_volume_name: str = "agent-platform_backend_data"
+    sandbox_volume_workspaces_subpath: str = "workspaces"
+    sandbox_host_workspace_root: str = ""
+    sandbox_timeout_seconds: int = 1800
+    sandbox_ttl: float = 3600
+    sandbox_gateway_port: int = 5600
+    sandbox_request_timeout_seconds: float = 600
 
     @property
     def cors_origin_list(self) -> list[str]:
