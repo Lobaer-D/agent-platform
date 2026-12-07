@@ -257,7 +257,9 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
             skill_paths=self._skill_paths,
             mount_mode=self._mount_mode,
             volume_name=self._volume_name,
-            volume_subpath=f"{self._volume_workspaces_subpath}/{user_id}",
+            volume_subpath=posixpath.join(
+                self._volume_workspaces_subpath, user_id
+            ),
             host_path=(
                 f"{self._host_workspace_root}/{user_id}"
                 if self._mount_mode == "host"
@@ -288,7 +290,14 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
                 )
             )
             for info in infos.sandbox_infos:
-                await manager.kill_sandbox(info.id)
+                try:
+                    await manager.kill_sandbox(info.id)
+                except Exception:
+                    logger.exception(
+                        "Failed to kill sandbox %s for workspace %s",
+                        info.id,
+                        workspace_id,
+                    )
         except Exception:
             logger.exception(
                 "Failed to purge OpenSandbox workspace %s", workspace_id

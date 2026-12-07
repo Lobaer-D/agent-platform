@@ -19,7 +19,7 @@ async def main() -> None:
     )
 
     manager = build_workspace_manager(settings)
-    user_id = "integration-user"
+    user_id = "c" * 32
     workspace_id = "a" * 32
     host_root = Path(settings.workspace_dir) / user_id
 

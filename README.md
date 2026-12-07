@@ -95,6 +95,21 @@ docker compose logs -f backend     # 查看后端日志
 - `redisdata`：Redis AOF 数据
 - `backend_data`：挂载到后端 `/app/data`，保存工作区、Qdrant 向量库、预设技能包
 
+#### 升级提示（2026-12-07）
+
+`backend_data` 卷现在显式命名为 `agent-platform-backend-data`（OpenSandbox PVC 要求 DNS-1123 卷名，不允许下划线）。从旧版本升级时，先停后端并把旧卷数据复制到新卷，否则会挂载一个空卷：
+
+```bash
+docker compose stop backend
+docker volume create agent-platform-backend-data
+docker run --rm -v agent-platform_backend_data:/from \
+  -v agent-platform-backend-data:/to \
+  alpine sh -c 'cp -a /from/. /to/'
+docker compose up -d
+```
+
+全新部署可跳过。旧卷不会被删除，确认无误后再手动清理。
+
 ## 方式二：本地开发
 
 ### 0. 基础设施

@@ -27,6 +27,7 @@ volumes:
   pgdata:
   redisdata:
   backend_data:
+    name: agent-platform-backend-data
 ```
 
 ### 1.2 运行中的实际挂载
@@ -54,7 +55,7 @@ agent-platform-backend-data driver=local
 
 - 后端 `/app/data` **已经是宿主机侧的命名数据卷**，不在容器可写层。
 - 重建镜像、`docker compose up -d --force-recreate`、升级容器都不会丢数据；
-  只有 `docker compose down -v` 会删除卷。
+  只有 `docker compose down -v` 会删除卷。卷名在 2026-12-07 变更，旧卷需按 §3.4 迁移。
 - Docker Desktop for Windows 下，卷实际位于 WSL2 虚拟机内的
   `/var/lib/docker/volumes`，由 Docker Desktop 的虚拟磁盘承载。
 - 当前用量（2026-12-04）：`/app/data` 约 20MB，其中 `workspaces` 约 18MB；
@@ -179,7 +180,8 @@ volumes:
 - 清理、统计、配额更容易。
 
 注意：新建的 `backend_workspaces` 初始为空，需要先把原卷里的
-`workspaces/` 内容迁过去。
+`workspaces/` 内容迁过去。sandbox pvc 模式下需把 `SANDBOX_VOLUME_NAME`
+指向该 workspaces 卷，并把 `SANDBOX_VOLUME_WORKSPACES_SUBPATH` 置空。
 
 ### 3.4 监控与备份
 
@@ -199,6 +201,7 @@ volumes:
 `agent-platform-backend-data`）：
 
 ```bash
+docker compose stop backend
 docker volume create agent-platform-backend-data
 docker run --rm \
   -v agent-platform_backend_data:/from \

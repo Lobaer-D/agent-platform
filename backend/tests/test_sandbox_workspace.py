@@ -83,6 +83,29 @@ async def test_build_and_start_uses_space_subpath(monkeypatch, tmp_path):
     assert workspace.host_path == ""
 
 
+async def test_build_and_start_empty_workspaces_subpath(monkeypatch, tmp_path):
+    manager = PlatformOpenSandboxWorkspaceManager(
+        workspace_root=str(tmp_path / "workspaces"),
+        domain="sandbox:8090",
+        volume_workspaces_subpath="",
+    )
+
+    async def fake_initialize(self):
+        return None
+
+    monkeypatch.setattr(
+        MountedOpenSandboxWorkspace, "initialize", fake_initialize
+    )
+
+    workspace = await manager._build_and_start(
+        workspace_id=WORKSPACE_ID,
+        user_id=USER_ID,
+        agent_id="agent-1",
+    )
+
+    assert workspace.volume_subpath == USER_ID
+
+
 async def test_build_and_start_temp_workspace_uses_default_dir(
     monkeypatch, tmp_path
 ):
@@ -140,6 +163,10 @@ def test_sandbox_file_guard(tmp_path):
     assert manager.file_workspace_root(USER_ID, "tmp_session-1") == (
         "/workspace/_default/session-1"
     )
+    assert manager.is_file_path_allowed(USER_ID, WORKSPACE_ID, "/workspace")
+    assert not manager.is_file_path_allowed(
+        USER_ID, WORKSPACE_ID, "/workspace/x\x00y"
+    )
     assert manager.is_file_path_allowed(
         USER_ID, WORKSPACE_ID, f"/workspace/{WORKSPACE_ID}/x.txt"
     )
@@ -188,6 +215,40 @@ async def test_purge_kills_matching_sandboxes(monkeypatch, tmp_path):
     await manager.purge(WORKSPACE_ID)
 
     assert killed == ["sandbox-1", "sandbox-2"]
+
+
+async def test_purge_continues_after_single_kill_failure(monkeypatch, tmp_path):
+    manager = PlatformOpenSandboxWorkspaceManager(
+        workspace_root=str(tmp_path),
+        domain="sandbox:8090",
+    )
+    killed = []
+
+    class FakeSandboxManager:
+        async def list_sandbox_infos(self, sandbox_filter):
+            return SimpleNamespace(
+                sandbox_infos=[
+                    SimpleNamespace(id="sandbox-1"),
+                    SimpleNamespace(id="sandbox-2"),
+                ]
+            )
+
+        async def kill_sandbox(self, sandbox_id):
+            if sandbox_id == "sandbox-1":
+                raise RuntimeError("boom")
+            killed.append(sandbox_id)
+
+        async def close(self):
+            return None
+
+    async def fake_create(connection_config=None):
+        return FakeSandboxManager()
+
+    monkeypatch.setattr("opensandbox.SandboxManager.create", fake_create)
+
+    await manager.purge(WORKSPACE_ID)
+
+    assert killed == ["sandbox-2"]
 
 
 def test_host_mode_requires_host_root(tmp_path):

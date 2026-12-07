@@ -74,13 +74,13 @@
   ```
 - OpenSandbox server 通过 compose profile 启动（或 `uvx opensandbox-server`），挂 `/var/run/docker.sock`；
 - server 容器化时配置 `[docker] host_ip = "host.docker.internal"`，否则返回的 sandbox 端点 backend 访问不到；
-- backend 通过 `opensandbox-server:8080` 或 `host.docker.internal:8080` 连接。
+- backend 通过 `opensandbox-server:8090` 或 `host.docker.internal:8090` 连接。
 
 **生产 / 远程沙箱服务器**
 
 ```env
 SANDBOX_BACKEND=opensandbox
-SANDBOX_DOMAIN=sandbox.example.com:8080
+SANDBOX_DOMAIN=sandbox.example.com:8090
 SANDBOX_PROTOCOL=https
 SANDBOX_API_KEY=...
 SANDBOX_MOUNT_MODE=host
@@ -134,16 +134,18 @@ dependencies = [
 
 ```python
 sandbox_backend: Literal["local", "opensandbox"] = "local"
-sandbox_domain: str = ""                 # 本地: 127.0.0.1:8080 / 远程: sandbox.example.com:8080
+sandbox_domain: str = "opensandbox-server:8090"  # 本地: 127.0.0.1:8090 / 远程: sandbox.example.com:8090
 sandbox_protocol: Literal["http", "https"] = "http"
 sandbox_api_key: str = ""
-sandbox_image: str = "agent-platform-sandbox:latest"
+sandbox_image: str = "python:3.11-slim"
 sandbox_mount_mode: Literal["pvc", "host"] = "pvc"
 sandbox_volume_name: str = "agent-platform-backend-data"   # pvc 模式
+sandbox_volume_workspaces_subpath: str = "workspaces"       # 单独挂载 workspaces 卷时置空
 sandbox_host_workspace_root: str = "/srv/agent-platform/workspaces"  # host 模式，沙箱宿主机路径
 sandbox_timeout_seconds: int = 1800
 sandbox_ttl: float = 3600
 sandbox_gateway_port: int = 5600
+sandbox_request_timeout_seconds: float | None = 600  # 单次 OpenSandbox API 请求超时
 ```
 
 `.env.example` 同步补充，注释写清楚：`SANDBOX_DOMAIN` 是 OpenSandbox 服务地址，不是 sandbox 容器地址。
@@ -252,6 +254,8 @@ AgentScope 自己的 `/workspace/directories`、`/workspace/files` 已经通过 
 | MCP 需要 node/npx | sandbox 镜像必须安装 Node |
 | bypass 误删文件 | 沙箱只挂用户目录，风险限制在该用户；仍建议备份 + deny 规则 |
 | 多 backend 副本 | 本地/共享存储没有跨节点锁，暂不支持水平扩容 |
+| 首次 bootstrap 持有 manager 全局锁，阻塞其他会话 | bootstrap 在 manager 全局锁内执行，首次创建会阻塞同一进程内其他会话的 get_workspace；Phase 1 单用户开发可接受，Phase 2 用预构建镜像/异步 provisioning 解决。 |
+| 单独挂载 workspaces 卷 | 单独挂载 workspaces 卷（storage-and-volumes §3.3）时，必须把 SANDBOX_VOLUME_NAME 指向该 workspaces 卷，并将 SANDBOX_VOLUME_WORKSPACES_SUBPATH 置空；Phase 1 默认假设单一 data 卷。 |
 
 ## 6. 实施阶段
 
@@ -261,7 +265,8 @@ AgentScope 自己的 `/workspace/directories`、`/workspace/files` 已经通过 
 
 Phase 1 操作步骤：
 
-0. 从旧版本升级时，先把旧卷数据复制到新卷：
+0. 从旧版本升级时，先执行 docker compose stop backend，避免复制到写入中的卷。
+   然后把旧卷数据复制到新卷：
    docker volume create agent-platform-backend-data
    docker run --rm -v agent-platform_backend_data:/from \
      -v agent-platform-backend-data:/to \

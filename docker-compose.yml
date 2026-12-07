@@ -64,7 +64,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${SANDBOX_SERVER_PORT:-8090}:8090"
+      - "127.0.0.1:${SANDBOX_SERVER_PORT:-8090}:8090"
     restart: unless-stopped
 
   # ------------------------------------------------------------------
@@ -108,6 +108,8 @@ services:
       SANDBOX_VOLUME_WORKSPACES_SUBPATH: ${SANDBOX_VOLUME_WORKSPACES_SUBPATH:-workspaces}
       SANDBOX_TIMEOUT_SECONDS: ${SANDBOX_TIMEOUT_SECONDS:-1800}
       SANDBOX_TTL: ${SANDBOX_TTL:-3600}
+      SANDBOX_GATEWAY_PORT: ${SANDBOX_GATEWAY_PORT:-5600}
+      SANDBOX_REQUEST_TIMEOUT_SECONDS: ${SANDBOX_REQUEST_TIMEOUT_SECONDS:-600}
       SANDBOX_HOST_WORKSPACE_ROOT: ${SANDBOX_HOST_WORKSPACE_ROOT:-}
     volumes:
       - backend_data:/app/data

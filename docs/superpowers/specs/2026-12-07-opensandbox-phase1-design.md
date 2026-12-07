@@ -334,6 +334,7 @@ mode = "direct"
 | --- | --- |
 | 上游 2.0.12 不暴露 `volumes` | 平台子类 + 固定版本 + 关键字参数测试 |
 | 首次 bootstrap 耗时数分钟 | 同步创建可接受；Phase 3 做镜像预热/异步 provisioning |
+| 首次 bootstrap 持有 manager 全局锁，阻塞其他会话 | Phase 1 单用户开发可接受；Phase 2 用预构建镜像/异步 provisioning 解决 |
 | Docker Hub 不可达 | `SANDBOX_IMAGE` 配置为本机已有镜像或镜像站 |
 | 旧沙箱无卷挂载 | 首次启用前清理旧 sandbox；metadata 标记可在后续版本加入 |
 | 临时会话删除残留 paused sandbox | Phase 3 清理任务；空间删除已覆盖 |

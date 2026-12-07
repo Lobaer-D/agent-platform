@@ -12,11 +12,7 @@ async def get_user_workspace_root(
     request: Request,
     user: dict = Depends(get_current_user),
 ) -> dict:
-    """该用户在 ``workspace_dir`` 下的顶层目录。
-
-    文件抽屉默认打开当前会话/空间的工作区，但允许向上浏览到这一层；
-    再往上就是其他用户的数据，中间件会拒绝。
-    """
+    """返回当前后端（local 为宿主机目录，sandbox 为 ``/workspace``）的文件根。"""
     return {
         "path": request.app.state.workspace_manager.file_root(user["id"]),
     }

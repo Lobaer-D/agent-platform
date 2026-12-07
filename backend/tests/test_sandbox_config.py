@@ -6,6 +6,7 @@ from agent_platform.config import Settings
 
 def _settings(tmp_path, **overrides):
     return Settings(
+        _env_file=None,
         workspace_dir=str(tmp_path / "workspaces"),
         data_dir=str(tmp_path / "data"),
         **overrides,

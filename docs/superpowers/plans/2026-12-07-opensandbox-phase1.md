@@ -12,7 +12,7 @@
 
 - AgentScope 版本保持 `>=2.0.12,<2.1`；OpenSandbox SDK 使用 `>=1.3,<2`。
 - 默认 `SANDBOX_BACKEND=local`，不改变现有部署行为。
-- Docker 命名卷固定使用 `agent-platform-backend-data`（当前 compose 实际卷名）。
+- Docker 命名卷显式命名 `agent-platform-backend-data`（DNS-1123，无下划线）。
 - 沙箱挂载点固定为 `/workspace`；空间工作目录为 `/workspace/<space_id>`，临时会话为 `/workspace/_default/<session_id>`。
 - 路径守卫必须 fail closed。
 - 只实现本地 pvc 挂载的验证；host 模式代码保留但不做实机验证。

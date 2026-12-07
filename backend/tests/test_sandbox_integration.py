@@ -21,7 +21,7 @@ async def test_sandbox_roundtrip_with_mounted_workspace():
     assert settings.sandbox_backend == "opensandbox"
 
     manager = build_workspace_manager(settings)
-    user_id = "integration-user"
+    user_id = "c" * 32
     workspace_id = "a" * 32
     host_root = Path(settings.workspace_dir) / user_id
 
