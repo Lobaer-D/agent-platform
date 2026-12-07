@@ -170,8 +170,10 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         return SANDBOX_WORKDIR
 
     def file_workspace_root(self, user_id: str, workspace_id: str) -> str:
+        # ``workspaces/<user>`` is the volume subPath mounted at
+        # ``/workspace``, so the user component must not be repeated here.
         return posixpath.join(
-            SANDBOX_WORKDIR, *workspace_parts(user_id, workspace_id)
+            SANDBOX_WORKDIR, *workspace_parts(user_id, workspace_id)[1:]
         )
 
     def is_file_path_allowed(
@@ -228,7 +230,9 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         user_id: str,
         agent_id: str,
     ) -> MountedOpenSandboxWorkspace:
-        subpath = "/".join(workspace_parts(user_id, workspace_id))
+        # Drop the leading user component: ``workspaces/<user>`` is already
+        # the mounted volume root, so the sandbox path starts at the space.
+        subpath = "/".join(workspace_parts(user_id, workspace_id)[1:])
         workspace = MountedOpenSandboxWorkspace(
             user_id=user_id,
             workspace_subpath=subpath,

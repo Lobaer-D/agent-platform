@@ -15,7 +15,7 @@ def _workspace(tmp_path, mount_mode="pvc"):
     return MountedOpenSandboxWorkspace(
         workspace_id=WORKSPACE_ID,
         user_id=USER_ID,
-        workspace_subpath=f"{USER_ID}/{WORKSPACE_ID}",
+        workspace_subpath=WORKSPACE_ID,
         mount_mode=mount_mode,
         volume_name="agent-platform_backend_data",
         volume_subpath=f"workspaces/{USER_ID}",
@@ -26,7 +26,7 @@ def _workspace(tmp_path, mount_mode="pvc"):
 def test_pvc_volume_spec_and_workdir(tmp_path):
     workspace = _workspace(tmp_path)
 
-    assert workspace.workdir == f"/workspace/{USER_ID}/{WORKSPACE_ID}"
+    assert workspace.workdir == f"/workspace/{WORKSPACE_ID}"
 
     volume = workspace._volumes()[0]
     assert volume.mount_path == "/workspace"
@@ -59,12 +59,60 @@ async def test_create_sandbox_passes_volumes(monkeypatch, tmp_path):
     assert captured["volumes"] == workspace._volumes()
 
 
+async def test_build_and_start_uses_space_subpath(monkeypatch, tmp_path):
+    manager = PlatformOpenSandboxWorkspaceManager(
+        workspace_root=str(tmp_path / "workspaces"),
+        domain="sandbox:8090",
+    )
+
+    async def fake_initialize(self):
+        return None
+
+    monkeypatch.setattr(
+        MountedOpenSandboxWorkspace, "initialize", fake_initialize
+    )
+
+    workspace = await manager._build_and_start(
+        workspace_id=WORKSPACE_ID,
+        user_id=USER_ID,
+        agent_id="agent-1",
+    )
+
+    assert workspace.workdir == f"/workspace/{WORKSPACE_ID}"
+    assert workspace.volume_subpath == f"workspaces/{USER_ID}"
+    assert workspace.host_path == ""
+
+
+async def test_build_and_start_temp_workspace_uses_default_dir(
+    monkeypatch, tmp_path
+):
+    manager = PlatformOpenSandboxWorkspaceManager(
+        workspace_root=str(tmp_path / "workspaces"),
+        domain="sandbox:8090",
+    )
+
+    async def fake_initialize(self):
+        return None
+
+    monkeypatch.setattr(
+        MountedOpenSandboxWorkspace, "initialize", fake_initialize
+    )
+
+    workspace = await manager._build_and_start(
+        workspace_id="tmp_session-1",
+        user_id=USER_ID,
+        agent_id="agent-1",
+    )
+
+    assert workspace.workdir == "/workspace/_default/session-1"
+
+
 async def test_get_workspace_creates_backend_dirs(tmp_path, monkeypatch):
     manager = PlatformOpenSandboxWorkspaceManager(
         workspace_root=str(tmp_path / "workspaces"),
         domain="sandbox:8090",
     )
-    built = SimpleNamespace(workdir=f"/workspace/{USER_ID}/{WORKSPACE_ID}")
+    built = SimpleNamespace(workdir=f"/workspace/{WORKSPACE_ID}")
 
     async def fake_build_and_start(**kwargs):
         return built
@@ -87,10 +135,13 @@ def test_sandbox_file_guard(tmp_path):
 
     assert manager.file_root(USER_ID) == "/workspace"
     assert manager.file_workspace_root(USER_ID, WORKSPACE_ID) == (
-        f"/workspace/{USER_ID}/{WORKSPACE_ID}"
+        f"/workspace/{WORKSPACE_ID}"
+    )
+    assert manager.file_workspace_root(USER_ID, "tmp_session-1") == (
+        "/workspace/_default/session-1"
     )
     assert manager.is_file_path_allowed(
-        USER_ID, WORKSPACE_ID, f"/workspace/{USER_ID}/{WORKSPACE_ID}/x.txt"
+        USER_ID, WORKSPACE_ID, f"/workspace/{WORKSPACE_ID}/x.txt"
     )
     assert manager.is_file_path_allowed(USER_ID, WORKSPACE_ID, "../sibling/x.txt")
     assert not manager.is_file_path_allowed(
