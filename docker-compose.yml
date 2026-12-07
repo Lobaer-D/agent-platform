@@ -47,6 +47,27 @@ services:
     restart: unless-stopped
 
   # ------------------------------------------------------------------
+  # OpenSandbox（可选，--profile sandbox 启用）
+  # ------------------------------------------------------------------
+  opensandbox-server:
+    profiles: ["sandbox"]
+    image: sandbox-registry.cn-zhangjiakou.cr.aliyuncs.com/opensandbox/server:release-1.3.0
+    environment:
+      SANDBOX_CONFIG_PATH: /etc/opensandbox/config.toml
+      # 本地不配置 api_key；非交互启动必须显式确认。
+      OPENSANDBOX_INSECURE_SERVER: "YES"
+    volumes:
+      # server 通过宿主机的 Docker daemon 创建沙箱容器。
+      - /var/run/docker.sock:/var/run/docker.sock
+      - opensandbox_state:/root/.opensandbox
+      - ./docker/opensandbox/config.toml:/etc/opensandbox/config.toml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${SANDBOX_SERVER_PORT:-8090}:8090"
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
   # 三个应用
   # ------------------------------------------------------------------
   backend:
@@ -76,8 +97,21 @@ services:
       WORKSPACE_DIR: /app/data/workspaces
       # 允许跨域的前端来源；经 nginx 同源代理时其实用不到，保留给直连后端的场景。
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost:8081,http://localhost:8000}
+      # OpenSandbox 沙箱后端；默认 local，保持现有行为。
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-local}
+      SANDBOX_DOMAIN: ${SANDBOX_DOMAIN:-opensandbox-server:8090}
+      SANDBOX_PROTOCOL: ${SANDBOX_PROTOCOL:-http}
+      SANDBOX_API_KEY: ${SANDBOX_API_KEY:-}
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE:-python:3.11-slim}
+      SANDBOX_MOUNT_MODE: ${SANDBOX_MOUNT_MODE:-pvc}
+      SANDBOX_VOLUME_NAME: ${SANDBOX_VOLUME_NAME:-agent-platform_backend_data}
+      SANDBOX_VOLUME_WORKSPACES_SUBPATH: ${SANDBOX_VOLUME_WORKSPACES_SUBPATH:-workspaces}
+      SANDBOX_TIMEOUT_SECONDS: ${SANDBOX_TIMEOUT_SECONDS:-1800}
+      SANDBOX_TTL: ${SANDBOX_TTL:-3600}
     volumes:
       - backend_data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       # 直连后端 API（前端容器内部也会通过 backend:8000 访问）。
       - "${BACKEND_PORT:-8000}:8000"
@@ -136,3 +170,4 @@ volumes:
   pgdata:
   redisdata:
   backend_data:
+  opensandbox_state:
