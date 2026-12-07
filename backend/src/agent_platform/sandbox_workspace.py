@@ -116,7 +116,7 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         timeout_seconds: int = 1800,
         gateway_port: int = 5600,
         mount_mode: Literal["pvc", "host"] = "pvc",
-        volume_name: str = "agent-platform_backend_data",
+        volume_name: str = "agent-platform-backend-data",
         volume_workspaces_subpath: str = "workspaces",
         host_workspace_root: str = "",
         ttl: float = 3600.0,

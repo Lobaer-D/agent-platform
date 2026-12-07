@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from agent_platform.config import Settings
 
 
@@ -18,13 +21,18 @@ def test_sandbox_defaults(tmp_path):
     assert settings.sandbox_api_key == ""
     assert settings.sandbox_image == "python:3.11-slim"
     assert settings.sandbox_mount_mode == "pvc"
-    assert settings.sandbox_volume_name == "agent-platform_backend_data"
+    assert settings.sandbox_volume_name == "agent-platform-backend-data"
     assert settings.sandbox_volume_workspaces_subpath == "workspaces"
     assert settings.sandbox_host_workspace_root == ""
     assert settings.sandbox_timeout_seconds == 1800
     assert settings.sandbox_ttl == 3600
     assert settings.sandbox_gateway_port == 5600
     assert settings.sandbox_request_timeout_seconds == 600
+
+
+def test_sandbox_volume_name_rejects_underscores(tmp_path):
+    with pytest.raises(ValidationError):
+        _settings(tmp_path, sandbox_volume_name="agent-platform_backend_data")
 
 
 def test_sandbox_backend_reads_environment(tmp_path, monkeypatch):

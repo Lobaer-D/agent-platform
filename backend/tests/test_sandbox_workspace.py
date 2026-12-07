@@ -17,7 +17,7 @@ def _workspace(tmp_path, mount_mode="pvc"):
         user_id=USER_ID,
         workspace_subpath=WORKSPACE_ID,
         mount_mode=mount_mode,
-        volume_name="agent-platform_backend_data",
+        volume_name="agent-platform-backend-data",
         volume_subpath=f"workspaces/{USER_ID}",
         host_path=f"/srv/workspaces/{USER_ID}",
     )
@@ -31,7 +31,7 @@ def test_pvc_volume_spec_and_workdir(tmp_path):
     volume = workspace._volumes()[0]
     assert volume.mount_path == "/workspace"
     assert volume.read_only is False
-    assert volume.pvc.claim_name == "agent-platform_backend_data"
+    assert volume.pvc.claim_name == "agent-platform-backend-data"
     assert volume.sub_path == f"workspaces/{USER_ID}"
 
 

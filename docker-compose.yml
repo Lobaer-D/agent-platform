@@ -104,7 +104,7 @@ services:
       SANDBOX_API_KEY: ${SANDBOX_API_KEY:-}
       SANDBOX_IMAGE: ${SANDBOX_IMAGE:-python:3.11-slim}
       SANDBOX_MOUNT_MODE: ${SANDBOX_MOUNT_MODE:-pvc}
-      SANDBOX_VOLUME_NAME: ${SANDBOX_VOLUME_NAME:-agent-platform_backend_data}
+      SANDBOX_VOLUME_NAME: ${SANDBOX_VOLUME_NAME:-agent-platform-backend-data}
       SANDBOX_VOLUME_WORKSPACES_SUBPATH: ${SANDBOX_VOLUME_WORKSPACES_SUBPATH:-workspaces}
       SANDBOX_TIMEOUT_SECONDS: ${SANDBOX_TIMEOUT_SECONDS:-1800}
       SANDBOX_TTL: ${SANDBOX_TTL:-3600}
@@ -171,4 +171,5 @@ volumes:
   pgdata:
   redisdata:
   backend_data:
+    name: agent-platform-backend-data
   opensandbox_state:

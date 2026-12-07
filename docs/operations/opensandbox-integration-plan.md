@@ -65,7 +65,7 @@
 
 **本地 / 单机（Windows + Docker Desktop）**
 
-- 使用 `pvc` 模式，挂 compose 的 `agent-platform_backend_data` 命名卷，`subPath=workspaces/<user_id>`；
+- 使用 `pvc` 模式，挂 compose 的 `agent-platform-backend-data` 命名卷，`subPath=workspaces/<user_id>`；
 - 给卷固定名字，避免 compose 项目名前缀变化：
   ```yaml
   volumes:
@@ -139,7 +139,7 @@ sandbox_protocol: Literal["http", "https"] = "http"
 sandbox_api_key: str = ""
 sandbox_image: str = "agent-platform-sandbox:latest"
 sandbox_mount_mode: Literal["pvc", "host"] = "pvc"
-sandbox_volume_name: str = "agent-platform_backend_data"   # pvc 模式
+sandbox_volume_name: str = "agent-platform-backend-data"   # pvc 模式
 sandbox_host_workspace_root: str = "/srv/agent-platform/workspaces"  # host 模式，沙箱宿主机路径
 sandbox_timeout_seconds: int = 1800
 sandbox_ttl: float = 3600
@@ -261,6 +261,12 @@ AgentScope 自己的 `/workspace/directories`、`/workspace/files` 已经通过 
 
 Phase 1 操作步骤：
 
+0. 从旧版本升级时，先把旧卷数据复制到新卷：
+   docker volume create agent-platform-backend-data
+   docker run --rm -v agent-platform_backend_data:/from \
+     -v agent-platform-backend-data:/to \
+     alpine sh -c 'cp -a /from/. /to/'
+   （全新部署可跳过；旧卷仍保留，确认无误后再删除。）
 1. 在 .env 设置 SANDBOX_BACKEND=opensandbox；本机 Docker Hub 不可达时
    同时设置 SANDBOX_IMAGE=python:3.12-slim-bookworm。
 2. 启动：docker compose --profile sandbox up -d --build

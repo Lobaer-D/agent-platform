@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,7 +30,10 @@ class Settings(BaseSettings):
     sandbox_api_key: str = ""
     sandbox_image: str = "python:3.11-slim"
     sandbox_mount_mode: Literal["pvc", "host"] = "pvc"
-    sandbox_volume_name: str = "agent-platform_backend_data"
+    sandbox_volume_name: str = Field(
+        default="agent-platform-backend-data",
+        pattern=r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+    )
     sandbox_volume_workspaces_subpath: str = "workspaces"
     sandbox_host_workspace_root: str = ""
     sandbox_timeout_seconds: int = 1800

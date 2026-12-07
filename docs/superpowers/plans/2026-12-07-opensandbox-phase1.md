@@ -12,7 +12,7 @@
 
 - AgentScope 版本保持 `>=2.0.12,<2.1`；OpenSandbox SDK 使用 `>=1.3,<2`。
 - 默认 `SANDBOX_BACKEND=local`，不改变现有部署行为。
-- Docker 命名卷固定使用 `agent-platform_backend_data`（当前 compose 实际卷名）。
+- Docker 命名卷固定使用 `agent-platform-backend-data`（当前 compose 实际卷名）。
 - 沙箱挂载点固定为 `/workspace`；空间工作目录为 `/workspace/<space_id>`，临时会话为 `/workspace/_default/<session_id>`。
 - 路径守卫必须 fail closed。
 - 只实现本地 pvc 挂载的验证；host 模式代码保留但不做实机验证。
@@ -57,7 +57,7 @@ def test_sandbox_defaults(tmp_path):
     assert settings.sandbox_api_key == ""
     assert settings.sandbox_image == "python:3.11-slim"
     assert settings.sandbox_mount_mode == "pvc"
-    assert settings.sandbox_volume_name == "agent-platform_backend_data"
+    assert settings.sandbox_volume_name == "agent-platform-backend-data"
     assert settings.sandbox_volume_workspaces_subpath == "workspaces"
     assert settings.sandbox_host_workspace_root == ""
     assert settings.sandbox_timeout_seconds == 1800
@@ -129,7 +129,7 @@ Expected: `uv.lock` 更新，`opensandbox` 出现在 `.venv` 中。
     sandbox_api_key: str = ""
     sandbox_image: str = "python:3.11-slim"
     sandbox_mount_mode: Literal["pvc", "host"] = "pvc"
-    sandbox_volume_name: str = "agent-platform_backend_data"
+    sandbox_volume_name: str = "agent-platform-backend-data"
     sandbox_volume_workspaces_subpath: str = "workspaces"
     sandbox_host_workspace_root: str = ""
     sandbox_timeout_seconds: int = 1800
@@ -381,7 +381,7 @@ def _workspace(tmp_path, mount_mode="pvc"):
         user_id=USER_ID,
         workspace_subpath=f"{WORKSPACE_ID}",
         mount_mode=mount_mode,
-        volume_name="agent-platform_backend_data",
+        volume_name="agent-platform-backend-data",
         volume_subpath=f"workspaces/{USER_ID}",
         host_path=f"/srv/workspaces/{USER_ID}",
     )
@@ -395,7 +395,7 @@ def test_pvc_volume_spec_and_workdir(tmp_path):
     volume = workspace._volumes()[0]
     assert volume.mount_path == "/workspace"
     assert volume.read_only is False
-    assert volume.pvc.claim_name == "agent-platform_backend_data"
+    assert volume.pvc.claim_name == "agent-platform-backend-data"
     assert volume.sub_path == f"workspaces/{USER_ID}"
 
 
@@ -677,7 +677,7 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         timeout_seconds: int = 1800,
         gateway_port: int = 5600,
         mount_mode: Literal["pvc", "host"] = "pvc",
-        volume_name: str = "agent-platform_backend_data",
+        volume_name: str = "agent-platform-backend-data",
         volume_workspaces_subpath: str = "workspaces",
         host_workspace_root: str = "",
         ttl: float = 3600.0,
@@ -1359,7 +1359,7 @@ mode = "direct"
       SANDBOX_API_KEY: ${SANDBOX_API_KEY:-}
       SANDBOX_IMAGE: ${SANDBOX_IMAGE:-python:3.11-slim}
       SANDBOX_MOUNT_MODE: ${SANDBOX_MOUNT_MODE:-pvc}
-      SANDBOX_VOLUME_NAME: ${SANDBOX_VOLUME_NAME:-agent-platform_backend_data}
+      SANDBOX_VOLUME_NAME: ${SANDBOX_VOLUME_NAME:-agent-platform-backend-data}
       SANDBOX_VOLUME_WORKSPACES_SUBPATH: ${SANDBOX_VOLUME_WORKSPACES_SUBPATH:-workspaces}
       SANDBOX_TIMEOUT_SECONDS: ${SANDBOX_TIMEOUT_SECONDS:-1800}
       SANDBOX_TTL: ${SANDBOX_TTL:-3600}
@@ -1399,7 +1399,7 @@ SANDBOX_API_KEY=
 SANDBOX_IMAGE=python:3.11-slim
 # pvc：挂 Docker 命名卷（本地推荐）；host：挂宿主机路径（远程）。
 SANDBOX_MOUNT_MODE=pvc
-SANDBOX_VOLUME_NAME=agent-platform_backend_data
+SANDBOX_VOLUME_NAME=agent-platform-backend-data
 SANDBOX_VOLUME_WORKSPACES_SUBPATH=workspaces
 SANDBOX_TIMEOUT_SECONDS=1800
 SANDBOX_TTL=3600
@@ -1421,7 +1421,7 @@ SANDBOX_PROTOCOL=http
 SANDBOX_API_KEY=
 SANDBOX_IMAGE=python:3.11-slim
 SANDBOX_MOUNT_MODE=pvc
-SANDBOX_VOLUME_NAME=agent-platform_backend_data
+SANDBOX_VOLUME_NAME=agent-platform-backend-data
 SANDBOX_VOLUME_WORKSPACES_SUBPATH=workspaces
 SANDBOX_HOST_WORKSPACE_ROOT=
 SANDBOX_TIMEOUT_SECONDS=1800

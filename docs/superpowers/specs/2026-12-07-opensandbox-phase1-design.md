@@ -201,7 +201,7 @@ sandbox_protocol: Literal["http", "https"] = "http"
 sandbox_api_key: str = ""
 sandbox_image: str = "python:3.11-slim"
 sandbox_mount_mode: Literal["pvc", "host"] = "pvc"
-sandbox_volume_name: str = "agent-platform_backend_data"
+sandbox_volume_name: str = "agent-platform-backend-data"
 sandbox_volume_workspaces_subpath: str = "workspaces"
 sandbox_host_workspace_root: str = ""
 sandbox_timeout_seconds: int = 1800
@@ -213,8 +213,8 @@ sandbox_request_timeout_seconds: float = 600
 说明：
 
 - `sandbox_domain` 是 OpenSandbox **server** 地址，不是沙箱容器地址；
-- 默认卷名与当前 compose 实际卷名一致（`agent-platform` 项目 +
-  `_backend_data`），避免已有工作区数据失联；
+- OpenSandbox PVC 卷名必须符合 DNS-1123（不允许下划线），因此 compose 显式
+  命名为 `agent-platform-backend-data`；已有数据通过一次性复制命令迁移；
 - `sandbox_image` 默认使用上游的 `python:3.11-slim`。本地若无法访问
   Docker Hub，在 `.env` 中改为本机已有镜像（例如
   `python:3.12-slim-bookworm`）或镜像站地址；
