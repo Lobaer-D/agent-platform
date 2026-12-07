@@ -379,7 +379,7 @@ def _workspace(tmp_path, mount_mode="pvc"):
     return MountedOpenSandboxWorkspace(
         workspace_id=WORKSPACE_ID,
         user_id=USER_ID,
-        workspace_subpath=f"{USER_ID}/{WORKSPACE_ID}",
+        workspace_subpath=f"{WORKSPACE_ID}",
         mount_mode=mount_mode,
         volume_name="agent-platform_backend_data",
         volume_subpath=f"workspaces/{USER_ID}",
@@ -390,7 +390,7 @@ def _workspace(tmp_path, mount_mode="pvc"):
 def test_pvc_volume_spec_and_workdir(tmp_path):
     workspace = _workspace(tmp_path)
 
-    assert workspace.workdir == f"/workspace/{USER_ID}/{WORKSPACE_ID}"
+    assert workspace.workdir == f"/workspace/{WORKSPACE_ID}"
 
     volume = workspace._volumes()[0]
     assert volume.mount_path == "/workspace"
@@ -443,6 +443,36 @@ async def test_get_workspace_creates_backend_dirs(tmp_path, monkeypatch):
     assert (tmp_path / "workspaces" / USER_ID / WORKSPACE_ID).is_dir()
 
 
+async def test_build_and_start_derives_paths_from_mount_root(monkeypatch, tmp_path):
+    manager = PlatformOpenSandboxWorkspaceManager(
+        workspace_root=str(tmp_path / "workspaces"),
+        domain="sandbox:8090",
+    )
+
+    async def fake_initialize(self):
+        return None
+
+    monkeypatch.setattr(
+        MountedOpenSandboxWorkspace, "initialize", fake_initialize
+    )
+
+    space = await manager._build_and_start(
+        workspace_id=WORKSPACE_ID,
+        user_id=USER_ID,
+        agent_id="agent-1",
+    )
+    assert space.workdir == f"/workspace/{WORKSPACE_ID}"
+    assert space.volume_subpath == f"workspaces/{USER_ID}"
+
+    temp_id = "tmp_" + "c" * 32
+    temp = await manager._build_and_start(
+        workspace_id=temp_id,
+        user_id=USER_ID,
+        agent_id="agent-1",
+    )
+    assert temp.workdir == f"/workspace/_default/{'c' * 32}"
+
+
 def test_sandbox_file_guard(tmp_path):
     manager = PlatformOpenSandboxWorkspaceManager(
         workspace_root=str(tmp_path),
@@ -451,10 +481,10 @@ def test_sandbox_file_guard(tmp_path):
 
     assert manager.file_root(USER_ID) == "/workspace"
     assert manager.file_workspace_root(USER_ID, WORKSPACE_ID) == (
-        f"/workspace/{USER_ID}/{WORKSPACE_ID}"
+        f"/workspace/{WORKSPACE_ID}"
     )
     assert manager.is_file_path_allowed(
-        USER_ID, WORKSPACE_ID, f"/workspace/{USER_ID}/{WORKSPACE_ID}/x.txt"
+        USER_ID, WORKSPACE_ID, f"/workspace/{WORKSPACE_ID}/x.txt"
     )
     assert manager.is_file_path_allowed(USER_ID, WORKSPACE_ID, "../sibling/x.txt")
     assert not manager.is_file_path_allowed(
@@ -701,8 +731,10 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         return SANDBOX_WORKDIR
 
     def file_workspace_root(self, user_id: str, workspace_id: str) -> str:
+        # The user root is the volume mount, so the sandbox path omits
+        # the leading user component of the backend-relative parts.
         return posixpath.join(
-            SANDBOX_WORKDIR, *workspace_parts(user_id, workspace_id)
+            SANDBOX_WORKDIR, *workspace_parts(user_id, workspace_id)[1:]
         )
 
     def is_file_path_allowed(
@@ -759,7 +791,7 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         user_id: str,
         agent_id: str,
     ) -> MountedOpenSandboxWorkspace:
-        subpath = "/".join(workspace_parts(user_id, workspace_id))
+        subpath = "/".join(workspace_parts(user_id, workspace_id)[1:])
         workspace = MountedOpenSandboxWorkspace(
             user_id=user_id,
             workspace_subpath=subpath,
@@ -1478,7 +1510,7 @@ async def test_sandbox_roundtrip_with_mounted_workspace():
             workspace_id,
         )
         backend = workspace.get_backend()
-        sandbox_path = f"/workspace/{user_id}/{workspace_id}/roundtrip.txt"
+        sandbox_path = f"/workspace/{workspace_id}/roundtrip.txt"
 
         await backend.write_file(sandbox_path, b"from-sandbox")
         assert (
@@ -1529,7 +1561,7 @@ async def main() -> None:
             workspace_id,
         )
         backend = workspace.get_backend()
-        sandbox_path = f"/workspace/{user_id}/{workspace_id}/roundtrip.txt"
+        sandbox_path = f"/workspace/{workspace_id}/roundtrip.txt"
 
         await backend.write_file(sandbox_path, b"from-sandbox")
         host_file = host_root / workspace_id / "roundtrip.txt"
