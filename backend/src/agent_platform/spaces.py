@@ -66,5 +66,6 @@ async def remove_space_dir(
 ) -> None:
     """Close any cached workspace and delete its directory."""
     await manager.close(space_id)
+    await manager.purge(space_id)
     for root in _space_roots(settings, user_id, space_id):
         shutil.rmtree(root, ignore_errors=True)
