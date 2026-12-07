@@ -137,3 +137,40 @@ async def test_create_workspace_uses_workspace_id_directory(tmp_path):
     assert Path(ws.workdir).is_dir()
     assert not (tmp_path / "agent-1").exists()
     await manager.close(ws.workspace_id)
+
+
+def test_workspace_parts_maps_space_and_temporary_ids():
+    from agent_platform.workspace_manager import workspace_parts
+
+    assert workspace_parts("user-1", "a" * 32) == ("user-1", "a" * 32)
+    assert workspace_parts("user-1", "tmp_" + "b" * 32) == (
+        "user-1",
+        DEFAULT_WORKSPACE_DIR,
+        "b" * 32,
+    )
+
+
+def test_local_manager_file_guard_allows_user_root_and_rejects_escape(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    workspace_id = "a" * 32
+    workspace_root = manager.file_workspace_root("user-1", workspace_id)
+
+    assert manager.file_root("user-1") == manager.user_root_dir("user-1")
+    assert manager.file_workspace_root("user-1", workspace_id) == (
+        manager.workspace_dir("user-1", workspace_id)
+    )
+    assert manager.is_file_path_allowed(
+        "user-1", workspace_id, os.path.join(workspace_root, "notes.txt")
+    )
+    assert manager.is_file_path_allowed("user-1", workspace_id, "../sibling/x.txt")
+    assert not manager.is_file_path_allowed(
+        "user-1", workspace_id, "../../other-user/x.txt"
+    )
+    assert not manager.is_file_path_allowed(
+        "user-1", workspace_id, str(tmp_path.parent / "outside.txt")
+    )
+
+
+async def test_local_manager_purge_is_a_noop(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    assert await manager.purge("a" * 32) is None

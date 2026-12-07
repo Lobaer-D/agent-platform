@@ -25,6 +25,35 @@ TEMPORARY_WORKSPACE_PREFIX = "tmp_"
 DEFAULT_WORKSPACE_DIR = "_default"
 
 
+def validate_component(value: str) -> None:
+    """确保 ``value`` 是单个普通路径组件。"""
+    if (
+        not isinstance(value, str)
+        or value in ("", ".", "..")
+        or "\x00" in value
+        or "/" in value
+        or "\\" in value
+        or os.path.splitdrive(value)[0]
+        or os.path.basename(value) != value
+    ):
+        raise ValueError(f"Invalid workspace id: {value!r}")
+
+
+def workspace_parts(user_id: str, workspace_id: str) -> tuple[str, ...]:
+    """``workspace_id`` 在用户目录下的相对分量（先校验再拆分）。"""
+    if workspace_id.startswith(TEMPORARY_WORKSPACE_PREFIX):
+        parts = (
+            user_id,
+            DEFAULT_WORKSPACE_DIR,
+            workspace_id[len(TEMPORARY_WORKSPACE_PREFIX) :],
+        )
+    else:
+        parts = (user_id, workspace_id)
+    for part in parts:
+        validate_component(part)
+    return parts
+
+
 class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
     """用户目录下的空间/临时会话工作区管理器。
 
@@ -33,22 +62,7 @@ class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
     """
 
     def _validate_directory_name(self, value: str) -> None:
-        """确保 ``value`` 是 ``basedir`` 下的单个普通目录名。
-
-        上游会把 ``agent_id`` 直接 ``os.path.join(basedir, agent_id)``，
-        若允许客户端传入 ``..``、绝对路径或带分隔符的值，就能逃逸出
-        工作区根目录。因此在委托上游前先拒绝一切非单一路径组件。
-        """
-        if (
-            not isinstance(value, str)
-            or value in ("", ".", "..")
-            or "\x00" in value
-            or "/" in value
-            or "\\" in value
-            or os.path.splitdrive(value)[0]
-            or os.path.basename(value) != value
-        ):
-            raise ValueError(f"Invalid workspace id: {value!r}")
+        validate_component(value)
 
     def _validate_workspace_path(self, *parts: str) -> None:
         """校验由 ``parts`` 组成的相对目录落在 ``basedir`` 内。"""
@@ -69,15 +83,7 @@ class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
         user_id: str,
         workspace_id: str,
     ) -> tuple[str, ...]:
-        """``workspace_id`` 在用户目录下的相对分量（先校验再拆分）。"""
-        if workspace_id.startswith(TEMPORARY_WORKSPACE_PREFIX):
-            parts = (
-                user_id,
-                DEFAULT_WORKSPACE_DIR,
-                workspace_id[len(TEMPORARY_WORKSPACE_PREFIX) :],
-            )
-        else:
-            parts = (user_id, workspace_id)
+        parts = workspace_parts(user_id, workspace_id)
         self._validate_workspace_path(*parts)
         return parts
 
@@ -158,3 +164,38 @@ class SpacedLocalWorkspaceManager(LocalWorkspaceManager):
     ) -> LocalWorkspace:
         """已废弃接口的兼容实现，同样按 ``workspace_id`` 落盘。"""
         return await self.get_workspace(user_id, agent_id, session_id)
+
+    def file_root(self, user_id: str) -> str:
+        """文件抽屉允许上溯到的用户根。"""
+        return self.user_root_dir(user_id)
+
+    def file_workspace_root(self, user_id: str, workspace_id: str) -> str:
+        """``workspace_id`` 对应的文件根。"""
+        return self.workspace_dir(user_id, workspace_id)
+
+    def is_file_path_allowed(
+        self,
+        user_id: str,
+        workspace_id: str,
+        path_value: str,
+    ) -> bool:
+        try:
+            user_root = os.path.realpath(self.user_root_dir(user_id))
+            workspace_root = os.path.realpath(
+                self.workspace_dir(user_id, workspace_id)
+            )
+            candidate = os.path.realpath(
+                path_value
+                if os.path.isabs(path_value)
+                else os.path.join(workspace_root, path_value)
+            )
+        except ValueError:  # different drives on Windows
+            return False
+        try:
+            return os.path.commonpath([user_root, candidate]) == user_root
+        except ValueError:  # different drives on Windows
+            return False
+
+    async def purge(self, workspace_id: str) -> None:
+        """本地工作区没有可 kill 的远程资源。"""
+        return None
