@@ -6,6 +6,7 @@ subclass that mounts ``<workspaces>/<user_id>`` at ``/workspace`` so the
 agent reads and writes the platform's workspace data.
 """
 
+import hashlib
 import logging
 import os
 import posixpath
@@ -27,6 +28,14 @@ from .workspace_manager import validate_component, workspace_parts
 logger = logging.getLogger(__name__)
 
 MOUNT_PATH = SANDBOX_WORKDIR
+
+
+def mounted_volume_name(user_id: str, workspace_id: str) -> str:
+    """Deterministic Docker volume name within OpenSandbox's 63-char limit."""
+    digest = hashlib.sha256(
+        f"{user_id}:{workspace_id}".encode("utf-8")
+    ).hexdigest()
+    return f"ws-{digest[:32]}"
 
 
 class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
@@ -66,7 +75,7 @@ class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
 
         return [
             Volume(
-                name=f"ws-{self.user_id}-{self.workspace_id}",
+                name=mounted_volume_name(self.user_id, self.workspace_id),
                 mount_path=MOUNT_PATH,
                 sub_path=sub_path,
                 read_only=False,

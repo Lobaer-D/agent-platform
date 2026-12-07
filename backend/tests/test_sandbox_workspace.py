@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from agent_platform.sandbox_workspace import (
     MountedOpenSandboxWorkspace,
     PlatformOpenSandboxWorkspaceManager,
+    mounted_volume_name,
 )
 
 WORKSPACE_ID = "a" * 32
@@ -33,6 +35,15 @@ def test_pvc_volume_spec_and_workdir(tmp_path):
     assert volume.read_only is False
     assert volume.pvc.claim_name == "agent-platform-backend-data"
     assert volume.sub_path == f"workspaces/{USER_ID}"
+
+
+def test_mounted_volume_name_fits_server_schema():
+    name = mounted_volume_name(USER_ID, WORKSPACE_ID)
+
+    assert len(name) <= 63
+    assert re.fullmatch(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?", name)
+    assert name == mounted_volume_name(USER_ID, WORKSPACE_ID)
+    assert name != mounted_volume_name(USER_ID, "d" * 32)
 
 
 def test_host_volume_spec(tmp_path):
