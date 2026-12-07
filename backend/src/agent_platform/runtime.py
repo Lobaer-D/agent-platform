@@ -12,7 +12,6 @@ from agentscope.app import create_app
 from agentscope.app.message_bus import InMemoryMessageBus, RedisMessageBus
 from agentscope.app.rag.knowledge_base_manager import CollectionPerKbManager
 from agentscope.app.storage import AsyncSQLAlchemyStorage
-from agentscope.app.workspace_manager import IsolationPolicy
 from agentscope.rag import ApproxTokenChunker, QdrantStore
 
 from .access_policy import EnterpriseAccessPolicy
@@ -34,7 +33,7 @@ from .routers.spaces import router as spaces_router
 from .routers.user_agents import router as user_agents_router
 from .routers.workspace_root import router as workspace_root_router
 from .seed import init_platform_schema, seed_admin
-from .workspace_manager import SpacedLocalWorkspaceManager
+from .workspace_factory import build_workspace_manager
 
 
 class SPAStaticFiles(StaticFiles):
@@ -77,10 +76,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     app = create_app(
         storage=storage,
         message_bus=_create_bus(settings),
-        workspace_manager=SpacedLocalWorkspaceManager(
-            basedir=settings.workspace_dir,
-            isolation=IsolationPolicy.PER_SESSION,
-        ),
+        workspace_manager=build_workspace_manager(settings),
         knowledge_base_manager=CollectionPerKbManager(
             storage=storage,
             vector_store=vector_store,
