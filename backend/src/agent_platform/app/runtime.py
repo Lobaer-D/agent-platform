@@ -7,17 +7,23 @@ from fastapi import FastAPI
 from fastapi.middleware import Middleware
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from agentscope.app import create_app
 from agentscope.app.message_bus import InMemoryMessageBus, RedisMessageBus
 from agentscope.app.rag.knowledge_base_manager import CollectionPerKbManager
-from agentscope.app.storage import AsyncSQLAlchemyStorage
 from agentscope.rag import ApproxTokenChunker, QdrantStore
 
 from ..security.access_policy import EnterpriseAccessPolicy
 from .config import Settings
 from ..db.engine import create_platform_engine, create_session_factory
+from ..db.models import AgentAssignment
+from ..trace.archive import ArchiveStore
+from ..trace.api import router as trace_router
+from ..trace.retention import ArchiveRetentionTask
+from ..trace.service import TraceService
+from ..trace.storage import ArchivingStorage
 from ..agents.hubs import (
     DirectClawSkillHub,
     DirectGitHubMCPHub,
@@ -70,7 +76,13 @@ def build_app(settings: Settings | None = None) -> FastAPI:
 
     engine = create_platform_engine(settings)
     session_factory = create_session_factory(engine)
-    storage = AsyncSQLAlchemyStorage(settings.database_url, create_tables=True)
+    archive_store = ArchiveStore(session_factory)
+    storage = ArchivingStorage(
+        settings.database_url,
+        create_tables=True,
+        archive_store=archive_store,
+        retention_days=settings.conversation_archive_retention_days,
+    )
 
     # On-disk Qdrant keeps embeddings across restarts; one collection is
     # allocated per knowledge base by CollectionPerKbManager.
@@ -139,6 +151,33 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.platform_engine = engine
     app.state.platform_session_factory = session_factory
+    app.state.archive_store = archive_store
+    app.state.trace_service = TraceService(
+        storage=storage,
+        archive_store=archive_store,
+        session_factory=session_factory,
+        settings=settings,
+    )
+
+    async def _resolve_agent_name(user_id: str, agent_id: str) -> str:
+        # A user may own an agent directly (admin-owned agents are not
+        # necessarily assigned to themselves).
+        owned = await storage.get_agent(user_id, agent_id)
+        if owned is not None:
+            return owned.data.name
+        async with session_factory() as session:
+            assignment = await session.scalar(
+                select(AgentAssignment).where(
+                    AgentAssignment.user_id == user_id,
+                    AgentAssignment.agent_id == agent_id,
+                )
+            )
+        if assignment is None:
+            return ""
+        record = await storage.get_agent(assignment.owner_id, agent_id)
+        return record.data.name if record is not None else ""
+
+    storage.set_agent_name_resolver(_resolve_agent_name)
 
     # Session creation returns before the workspace exists; the preset is
     # applied the first time any entry point resolves the workspace.
@@ -175,6 +214,19 @@ def build_app(settings: Settings | None = None) -> FastAPI:
             reaper_task = (
                 asyncio.create_task(reaper.run()) if reaper else None
             )
+            retention_task = None
+            if settings.conversation_archive_retention_days > 0:
+                retention_task = asyncio.create_task(
+                    ArchiveRetentionTask(
+                        archive_store,
+                        interval_seconds=(
+                            settings.conversation_archive_purge_interval_seconds
+                        ),
+                        batch_size=(
+                            settings.conversation_archive_purge_batch_size
+                        ),
+                    ).run()
+                )
             try:
                 yield
             finally:
@@ -192,6 +244,10 @@ def build_app(settings: Settings | None = None) -> FastAPI:
                     reaper_task.cancel()
                     with suppress(asyncio.CancelledError):
                         await reaper_task
+                if retention_task is not None:
+                    retention_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await retention_task
 
     app.router.lifespan_context = combined_lifespan
 
@@ -200,6 +256,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_agents_router)
     app.include_router(admin_market_router)
     app.include_router(admin_stats_router)
+    app.include_router(trace_router)
     app.include_router(user_agents_router)
     app.include_router(spaces_router)
     app.include_router(workspace_root_router)

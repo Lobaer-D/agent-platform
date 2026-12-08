@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ..db.models import User
 from ..security.audit import write_audit
 from ..security.auth import decode_access_token
+from ..trace.storage import delete_actor
 
 PUBLIC_PATHS = (
     "/health",
@@ -326,7 +327,8 @@ class AuthMiddleware:
         ]
         headers.append((b"x-user-id", user["id"].encode("utf-8")))
         scope["headers"] = headers
-        return await self.app(scope, receive, send)
+        with delete_actor(user["id"], user["username"]):
+            return await self.app(scope, receive, send)
 
     async def _deny(self, scope, receive, send, status_code: int, detail: str):
         if scope["type"] == "websocket":

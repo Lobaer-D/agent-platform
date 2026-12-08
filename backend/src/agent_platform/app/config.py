@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:5174"
     user_web_dist: str = ""
     admin_web_dist: str = ""
+    conversation_archive_retention_days: int = 90
+    conversation_archive_purge_interval_seconds: int = 86400
+    conversation_archive_purge_batch_size: int = 500
 
     sandbox_backend: Literal["local", "opensandbox"] = "local"
     sandbox_domain: str = "opensandbox-server:8090"
