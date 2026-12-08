@@ -7,6 +7,7 @@ import logging
 from dataclasses import dataclass
 
 from agentscope.middleware import MiddlewareBase, TracingMiddleware
+from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
     OTLPSpanExporter,
@@ -14,6 +15,7 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.trace import StatusCode
 
 from ..app.config import Settings
 
@@ -42,7 +44,7 @@ def build_trace_url(settings: Settings, session_id: str) -> str | None:
             project_id=settings.langfuse_project_id,
             session_id=session_id,
         )
-    except (KeyError, ValueError):
+    except Exception:
         logger.warning("invalid LANGFUSE_TRACE_URL_TEMPLATE", exc_info=True)
         return base
 
@@ -92,15 +94,41 @@ class PlatformTracingMiddleware(MiddlewareBase):
 
     async def on_reply(self, agent, input_kwargs, next_handler):
         tracer = trace.get_tracer("agent-platform")
-        with tracer.start_as_current_span("agent.reply") as span:
-            span.set_attribute("langfuse.user.id", self._user_id)
-            span.set_attribute("langfuse.session.id", self._session_id)
-            span.set_attribute("langfuse.trace.name", f"session:{self._session_id}")
-            span.set_attribute(
-                "langfuse.trace.metadata.agent_id", self._agent_id
-            )
-            async for item in next_handler(**input_kwargs):
+        span = tracer.start_span(
+            "agent.reply",
+            attributes={
+                "langfuse.user.id": self._user_id,
+                "langfuse.session.id": self._session_id,
+                "langfuse.trace.name": f"session:{self._session_id}",
+                "langfuse.trace.metadata.agent_id": self._agent_id,
+            },
+        )
+        # Keep the span as parent for downstream spans without holding it
+        # as the current context across ``yield`` boundaries. The context
+        # is attached only while advancing ``next_handler`` and detached
+        # within the same step, so closing this generator from another
+        # task cannot raise an OTel detach error (mirrors AgentScope's
+        # TracingMiddleware, issue #2076).
+        span_context = trace.set_span_in_context(span)
+        gen = next_handler(**input_kwargs)
+        try:
+            while True:
+                token = otel_context.attach(span_context)
+                try:
+                    item = await anext(gen)
+                except StopAsyncIteration:
+                    break
+                finally:
+                    otel_context.detach(token)
                 yield item
+        except GeneratorExit:
+            raise
+        except BaseException as exc:
+            span.set_status(StatusCode.ERROR, str(exc))
+            span.record_exception(exc)
+            raise
+        finally:
+            span.end()
 
 
 def agent_tracing_middlewares(
