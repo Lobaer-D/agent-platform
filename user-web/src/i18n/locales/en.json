@@ -1159,7 +1159,8 @@
 		"pathPlaceholder": "Type or paste a path",
 		"empty": "This folder is empty",
 		"pressEnter": "Press Enter to check this path first",
-		"gitTooltip": "{{staged}} staged · {{unstaged}} modified · {{untracked}} untracked\nLine counts exclude untracked files"
+		"gitTooltip": "{{staged}} staged · {{unstaged}} modified · {{untracked}} untracked\nLine counts exclude untracked files",
+		"preparing": "Preparing the workspace/sandbox. The first time usually takes 10–30 seconds…"
 	},
 	"voiceProfile": {
 		"title": "Voice Profiles",

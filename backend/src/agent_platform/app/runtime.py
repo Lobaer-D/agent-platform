@@ -1,0 +1,222 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from urllib.parse import urlparse
+
+from fastapi import FastAPI
+from fastapi.middleware import Middleware
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from agentscope.app import create_app
+from agentscope.app.message_bus import InMemoryMessageBus, RedisMessageBus
+from agentscope.app.rag.knowledge_base_manager import CollectionPerKbManager
+from agentscope.app.storage import AsyncSQLAlchemyStorage
+from agentscope.rag import ApproxTokenChunker, QdrantStore
+
+from ..security.access_policy import EnterpriseAccessPolicy
+from .config import Settings
+from ..db.engine import create_platform_engine, create_session_factory
+from ..agents.hubs import (
+    DirectClawSkillHub,
+    DirectGitHubMCPHub,
+    ModelScopeMCPHub,
+    SkillHubCNHub,
+)
+from ..agents.middleware import SandboxKeepaliveMiddleware
+from ..api.middleware import AuditMiddleware, AuthMiddleware
+from ..api.admin_agents import router as admin_agents_router
+from ..api.admin_market import router as admin_market_router
+from ..api.admin_stats import router as admin_stats_router
+from ..api.admin_users import router as admin_users_router
+from ..api.auth import router as auth_router
+from ..api.spaces import router as spaces_router
+from ..api.user_agents import router as user_agents_router
+from ..api.workspace_root import router as workspace_root_router
+from ..workspace.sandbox.assignments import SandboxAssignmentStore
+from ..workspace.sandbox.reaper import SandboxReaper
+from ..db.seed import init_platform_schema, seed_admin
+from ..workspace.factory import build_workspace_manager
+from ..workspace.preparation import WorkspacePreparer
+
+
+class SPAStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code == 404:
+                return await super().get_response("index.html", scope)
+            raise
+
+
+def _create_bus(settings: Settings):
+    if not settings.redis_url:
+        return InMemoryMessageBus()
+    parsed = urlparse(settings.redis_url)
+    return RedisMessageBus(
+        host=parsed.hostname or "localhost",
+        port=parsed.port or 6379,
+        db=int((parsed.path or "/0").lstrip("/") or 0),
+        password=parsed.password,
+    )
+
+
+def build_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+    Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
+    Path(settings.workspace_dir).mkdir(parents=True, exist_ok=True)
+
+    engine = create_platform_engine(settings)
+    session_factory = create_session_factory(engine)
+    storage = AsyncSQLAlchemyStorage(settings.database_url, create_tables=True)
+
+    # On-disk Qdrant keeps embeddings across restarts; one collection is
+    # allocated per knowledge base by CollectionPerKbManager.
+    vector_store = QdrantStore(
+        path=str(Path(settings.data_dir).resolve() / "qdrant"),
+    )
+
+    workspace_manager = build_workspace_manager(settings)
+    set_assignment_store = getattr(
+        workspace_manager, "set_assignment_store", None
+    )
+    if set_assignment_store is not None:
+        # Best-effort runtime state used by the reaper and operators;
+        # the session record remains the source of truth for bindings.
+        set_assignment_store(SandboxAssignmentStore(session_factory))
+
+    async def _agent_middlewares(
+        user_id: str,
+        agent_id: str,
+        session_id: str,
+        workspace,
+    ):
+        """Attach the sandbox heartbeat only to sandbox workspaces."""
+        if hasattr(workspace_manager, "touch") and hasattr(
+            workspace, "ensure_healthy"
+        ):
+            return [SandboxKeepaliveMiddleware(workspace_manager, workspace)]
+        return []
+
+    app = create_app(
+        storage=storage,
+        message_bus=_create_bus(settings),
+        workspace_manager=workspace_manager,
+        knowledge_base_manager=CollectionPerKbManager(
+            storage=storage,
+            vector_store=vector_store,
+        ),
+        knowledge_chunkers=[ApproxTokenChunker],
+        mcp_hubs=[DirectGitHubMCPHub(), ModelScopeMCPHub()],
+        skill_hubs=[DirectClawSkillHub(), SkillHubCNHub()],
+        resource_access_policy=EnterpriseAccessPolicy(session_factory),
+        extra_agent_middlewares=_agent_middlewares,
+        extra_middlewares=[
+            Middleware(
+                AuditMiddleware,
+                session_factory=session_factory,
+            ),
+            Middleware(
+                AuthMiddleware,
+                settings=settings,
+                session_factory=session_factory,
+            ),
+            Middleware(
+                CORSMiddleware,
+                allow_origins=settings.cors_origin_list,
+                allow_methods=["*"],
+                allow_headers=["*"],
+                allow_credentials=True,
+            ),
+        ],
+        enable_scheduler=False,
+        enable_channel_worker=False,
+        title="Agent Platform",
+    )
+
+    app.state.settings = settings
+    app.state.platform_engine = engine
+    app.state.platform_session_factory = session_factory
+
+    # Session creation returns before the workspace exists; the preset is
+    # applied the first time any entry point resolves the workspace.
+    app.state.workspace_manager.set_workspace_preparer(
+        WorkspacePreparer(
+            session_factory=session_factory,
+            app_state=app.state,
+            settings=settings,
+        )
+    )
+
+    reaper = None
+    if (
+        settings.sandbox_reaper_enabled
+        and settings.sandbox_backend == "opensandbox"
+    ):
+        reaper = SandboxReaper(
+            workspace_manager=workspace_manager,
+            storage=storage,
+            session_factory=session_factory,
+            workspace_root=settings.workspace_dir,
+            interval_seconds=settings.sandbox_reaper_interval_seconds,
+            retention_seconds=settings.sandbox_reaper_retention_seconds,
+            dry_run=settings.sandbox_reaper_dry_run,
+        )
+
+    original_lifespan = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def combined_lifespan(app_: FastAPI):
+        async with original_lifespan(app_):
+            await init_platform_schema(engine, settings)
+            await seed_admin(session_factory, settings)
+            reaper_task = (
+                asyncio.create_task(reaper.run()) if reaper else None
+            )
+            try:
+                yield
+            finally:
+                stop_prewarm = getattr(
+                    workspace_manager, "stop_prewarm", None
+                )
+                if stop_prewarm is not None:
+                    await stop_prewarm()
+                close_lease = getattr(
+                    workspace_manager, "aclose_lease", None
+                )
+                if close_lease is not None:
+                    await close_lease()
+                if reaper_task is not None:
+                    reaper_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await reaper_task
+
+    app.router.lifespan_context = combined_lifespan
+
+    app.include_router(auth_router)
+    app.include_router(admin_users_router)
+    app.include_router(admin_agents_router)
+    app.include_router(admin_market_router)
+    app.include_router(admin_stats_router)
+    app.include_router(user_agents_router)
+    app.include_router(spaces_router)
+    app.include_router(workspace_root_router)
+
+    admin_dist = Path(settings.admin_web_dist)
+    user_dist = Path(settings.user_web_dist)
+    if settings.user_web_dist and user_dist.is_dir():
+        app.mount(
+            "/",
+            SPAStaticFiles(directory=str(user_dist), html=True),
+            name="user-web",
+        )
+    if settings.admin_web_dist and admin_dist.is_dir():
+        app.mount(
+            "/admin",
+            SPAStaticFiles(directory=str(admin_dist), html=True),
+            name="admin-web",
+        )
+
+    return app

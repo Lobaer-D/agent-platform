@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from agent_platform.models import User
+from agent_platform.db.models import User
 from tests.test_auth_api import auth, login
 
 

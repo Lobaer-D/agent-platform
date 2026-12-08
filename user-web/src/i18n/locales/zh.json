@@ -1159,7 +1159,8 @@
 		"pathPlaceholder": "输入或粘贴路径",
 		"empty": "此文件夹为空",
 		"pressEnter": "先按回车校验该路径",
-		"gitTooltip": "{{staged}} 已暂存 · {{unstaged}} 已修改 · {{untracked}} 未跟踪\n行数不含未跟踪文件"
+		"gitTooltip": "{{staged}} 已暂存 · {{unstaged}} 已修改 · {{untracked}} 未跟踪\n行数不含未跟踪文件",
+		"preparing": "正在创建工作区/沙箱，首次通常需要 10–30 秒…"
 	},
 	"voiceProfile": {
 		"title": "语音配置",

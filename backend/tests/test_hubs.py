@@ -6,7 +6,7 @@ import pytest
 from agentscope.app._service import render_mcp
 from agentscope.mcp import HttpMCPConfig, StdioMCPConfig
 
-from agent_platform.hubs import ModelScopeMCPHub, SkillHubCNHub
+from agent_platform.agents.hubs import ModelScopeMCPHub, SkillHubCNHub
 
 _CARD = {
     "slug": "github",

@@ -2,8 +2,8 @@ import pytest
 from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
 
-from agent_platform.config import Settings
-from agent_platform.runtime import build_app
+from agent_platform.app.config import Settings
+from agent_platform.app.runtime import build_app
 
 
 @pytest.fixture

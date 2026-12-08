@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from agent_platform.models import PlatformSpace
+from agent_platform.db.models import PlatformSpace
 
 
 async def test_platform_space_roundtrip(app):

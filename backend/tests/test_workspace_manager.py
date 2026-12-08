@@ -3,9 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from agent_platform.workspace_manager import (
+from agent_platform.app.config import Settings
+from agent_platform.workspace.manager import (
     DEFAULT_WORKSPACE_DIR,
+    SHARED_WORKSPACE_ID,
     SpacedLocalWorkspaceManager,
+    session_workspace_id,
 )
 
 
@@ -40,6 +43,22 @@ async def test_same_workspace_id_reuses_instance_and_isolates_dirs(tmp_path):
     assert os.path.realpath(first.workdir) != os.path.realpath(other.workdir)
     await manager.close("b" * 32)
     await manager.close("c" * 32)
+
+
+async def test_get_workspace_invokes_preparer(tmp_path):
+    manager = SpacedLocalWorkspaceManager(basedir=str(tmp_path))
+    calls = []
+
+    class FakePreparer:
+        async def ensure(self, user_id, agent_id, session_id, workspace):
+            calls.append((user_id, agent_id, session_id, workspace))
+
+    manager.set_workspace_preparer(FakePreparer())
+
+    first = await manager.get_workspace("u", "agent", "s1", "b" * 32)
+
+    assert calls == [("u", "agent", "s1", first)]
+    await manager.close("b" * 32)
 
 
 async def test_temporary_workspace_lives_under_default_dir(tmp_path):
@@ -139,8 +158,51 @@ async def test_create_workspace_uses_workspace_id_directory(tmp_path):
     await manager.close(ws.workspace_id)
 
 
+def test_session_workspace_id_defaults_to_temporary_ids():
+    settings = Settings(_env_file=None)
+
+    assert session_workspace_id(settings, session_id="s1") == "tmp_s1"
+    assert (
+        session_workspace_id(settings, session_id="s1", space_id="a" * 32)
+        == "a" * 32
+    )
+
+
+def test_session_workspace_id_shares_only_for_opensandbox_per_user():
+    shared = Settings(
+        _env_file=None,
+        sandbox_backend="opensandbox",
+        sandbox_isolation="per_user",
+    )
+    local = Settings(
+        _env_file=None,
+        sandbox_backend="local",
+        sandbox_isolation="per_user",
+    )
+
+    assert session_workspace_id(shared, session_id="s1") == (
+        SHARED_WORKSPACE_ID
+    )
+    # The local backend keeps its existing per-session layout.
+    assert session_workspace_id(local, session_id="s1") == "tmp_s1"
+    # Explicit spaces are always separate, even in shared mode.
+    assert (
+        session_workspace_id(shared, session_id="s1", space_id="b" * 32)
+        == "b" * 32
+    )
+
+
+def test_workspace_parts_maps_shared_workspace():
+    from agent_platform.workspace.manager import workspace_parts
+
+    assert workspace_parts("user-1", SHARED_WORKSPACE_ID) == (
+        "user-1",
+        SHARED_WORKSPACE_ID,
+    )
+
+
 def test_workspace_parts_maps_space_and_temporary_ids():
-    from agent_platform.workspace_manager import workspace_parts
+    from agent_platform.workspace.manager import workspace_parts
 
     assert workspace_parts("user-1", "a" * 32) == ("user-1", "a" * 32)
     assert workspace_parts("user-1", "tmp_" + "b" * 32) == (

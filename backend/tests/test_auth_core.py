@@ -1,10 +1,10 @@
-from agent_platform.auth import (
+from agent_platform.security.auth import (
     create_access_token,
     decode_access_token,
     hash_password,
     verify_password,
 )
-from agent_platform.config import Settings
+from agent_platform.app.config import Settings
 
 
 def test_password_roundtrip():

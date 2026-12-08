@@ -8,6 +8,7 @@ import {
 	ChevronDown,
 	Database,
 	ListTodo,
+	Loader2,
 	Mic,
 	PanelRight,
 	RefreshCw,
@@ -489,11 +490,34 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 		[patchConfig],
 	);
 
-	const { status: workspaceStatus, refetch: refetchWorkspaceStatus } = useWorkspaceStatus(
+	const {
+		status: workspaceStatus,
+		loading: workspaceStatusLoading,
+		refetch: refetchWorkspaceStatus,
+	} = useWorkspaceStatus(
 		agentId,
 		sessionId,
 		view?.session.config.cwd ?? null,
 	);
+
+	// The first workspace access provisions the sandbox and preset tools.
+	// Only surface the hint when it outlasts a normal resume, so fast
+	// cases do not flash a banner.
+	const workspacePreparing =
+		workspaceStatusLoading || mcpsLoading || skillsLoading;
+	const [showWorkspacePreparing, setShowWorkspacePreparing] =
+		useState(false);
+	useEffect(() => {
+		if (!workspacePreparing) {
+			setShowWorkspacePreparing(false);
+			return;
+		}
+		const timer = window.setTimeout(
+			() => setShowWorkspacePreparing(true),
+			400,
+		);
+		return () => window.clearTimeout(timer);
+	}, [workspacePreparing]);
 
 	// A finished reply is the one moment the agent may have changed the
 	// working tree, and it is why nothing polls for git status. Watching
@@ -1258,6 +1282,14 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 								</div>
 							)}
 							<div className="flex flex-1 justify-center min-h-0 overflow-hidden relative [--chat-content-w:48rem]">
+								{showWorkspacePreparing && (
+									<div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-4">
+										<div className="flex items-center gap-2 rounded-full border bg-background/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
+											<Loader2 className="size-3.5 shrink-0 animate-spin" />
+											<span>{t('workdir.preparing')}</span>
+										</div>
+									</div>
+								)}
 								<ChatContent
 									className={'max-w-[var(--chat-content-w)] w-full'}
 									msgs={msgs}

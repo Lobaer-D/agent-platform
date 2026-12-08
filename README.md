@@ -110,6 +110,36 @@ docker compose up -d
 
 全新部署可跳过。旧卷不会被删除，确认无误后再手动清理。
 
+### 5. 沙箱模式（可选）
+
+默认工具在 backend 进程内执行。启用 OpenSandbox 后，命令与文件操作在隔离容器内执行：
+
+```bash
+# 1) 构建带国内镜像源的沙箱镜像（apt/pip/npm/uv）
+docker build -f docker/sandbox.Dockerfile -t agent-platform-sandbox:latest .
+
+# 2) 在根目录 .env 中启用
+# SANDBOX_BACKEND=opensandbox
+# SANDBOX_IMAGE=agent-platform-sandbox:latest
+
+# 3) 启动（含 OpenSandbox server）
+docker compose --profile sandbox up -d --no-build
+
+# 4) 验收
+docker compose exec backend python scripts/verify_opensandbox.py
+```
+
+沙箱镜像已预烘焙 AgentScope gateway 运行时与常用 MCP；新建会话只写 session 记录并
+立即返回，沙箱在工作区首次被访问（打开会话或发送第一条消息）时才创建，避免阻塞前端。
+MCP/npm/pip 缓存与预设技能都按用户共享：技能解压一次，各会话只建硬链接。
+
+完整配置、镜像源、数据迁移与排障见
+[docs/operations/opensandbox-sandbox-usage.md](docs/operations/opensandbox-sandbox-usage.md)；
+Phase 2/3（用户自选、远程沙箱、自制镜像）规划见
+[docs/operations/opensandbox-phase2-phase3-plan.md](docs/operations/opensandbox-phase2-phase3-plan.md)；
+沙箱快速启动（预热、共享沙箱、MCP 预装）方案见
+[docs/operations/opensandbox-fast-start-plan.md](docs/operations/opensandbox-fast-start-plan.md)。
+
 ## 方式二：本地开发
 
 ### 0. 基础设施

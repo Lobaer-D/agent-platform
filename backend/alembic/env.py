@@ -6,8 +6,8 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from agent_platform.config import Settings
-from agent_platform.models import PlatformBase
+from agent_platform.app.config import Settings
+from agent_platform.db.models import PlatformBase
 
 config = context.config
 if config.config_file_name is not None:

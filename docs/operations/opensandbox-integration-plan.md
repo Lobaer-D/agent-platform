@@ -152,7 +152,7 @@ sandbox_request_timeout_seconds: float | None = 600  # 单次 OpenSandbox API �
 
 ### 4.3 平台侧 WorkspaceManager
 
-新增 `backend/src/agent_platform/sandbox_workspace.py`，包含两个类。
+新增 `backend/src/agent_platform/workspace/sandbox/workspace.py`，包含两个类。
 
 **`MountedOpenSandboxWorkspace(OpenSandboxWorkspace)`**
 
@@ -183,7 +183,7 @@ volumes=[
 
 ### 4.4 路径守卫与文件浏览
 
-当前 `backend/src/agent_platform/middleware.py` 和 `routers/workspace_root.py` 直接用本地 `os.path.realpath` 判断路径是否在用户目录下。沙箱模式下路径是容器内 POSIX 路径，本地 realpath 没有意义。
+当前 `backend/src/agent_platform/api/middleware.py` 和 `api/workspace_root.py` 直接用本地 `os.path.realpath` 判断路径是否在用户目录下。沙箱模式下路径是容器内 POSIX 路径，本地 realpath 没有意义。
 
 把判断下沉到 manager：
 

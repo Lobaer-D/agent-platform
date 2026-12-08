@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from agent_platform.config import Settings
-from agent_platform.workspace_factory import build_workspace_manager
+from agent_platform.app.config import Settings
+from agent_platform.workspace.factory import build_workspace_manager
 
 pytestmark = [
     pytest.mark.integration,

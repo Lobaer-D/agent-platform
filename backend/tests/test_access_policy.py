@@ -2,10 +2,10 @@ import uuid
 
 from agentscope.app.access import ResourceKind, ResourcePermission
 
-from agent_platform.access_policy import EnterpriseAccessPolicy
-from agent_platform.config import Settings
-from agent_platform.db import create_platform_engine, create_session_factory
-from agent_platform.models import (
+from agent_platform.security.access_policy import EnterpriseAccessPolicy
+from agent_platform.app.config import Settings
+from agent_platform.db.engine import create_platform_engine, create_session_factory
+from agent_platform.db.models import (
     AgentAssignment,
     AgentSettings,
     PlatformBase,

@@ -19,6 +19,24 @@ async def test_overview_counts_and_audit_filter(client, app):
     assert all(item["action"] == "login" for item in logs.json()["items"])
 
 
+async def test_sandbox_stats_reports_states_and_counters(client):
+    token = await login(client)
+
+    response = await client.get(
+        "/api/admin/stats/sandboxes", headers=auth(token)
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert isinstance(body["states"], dict)
+    assert body["active"] == (
+        body["states"].get("creating", 0)
+        + body["states"].get("running", 0)
+    )
+    assert "counters" in body["metrics"]
+    assert "durations_ms" in body["metrics"]
+
+
 async def test_user_cannot_read_stats(client):
     token = await login(client)
     created = await client.post(

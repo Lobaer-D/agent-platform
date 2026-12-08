@@ -1,8 +1,8 @@
 from unittest.mock import AsyncMock
 
-from agent_platform.config import Settings
-from agent_platform.spaces import remove_space_dir, space_dir
-from agent_platform.workspace_manager import SpacedLocalWorkspaceManager
+from agent_platform.app.config import Settings
+from agent_platform.spaces.service import remove_space_dir, space_dir
+from agent_platform.workspace.manager import SpacedLocalWorkspaceManager
 
 
 async def test_remove_space_dir_purges_before_deleting(tmp_path):

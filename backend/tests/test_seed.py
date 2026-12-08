@@ -1,9 +1,9 @@
 from sqlalchemy import select
 
-from agent_platform.config import Settings
-from agent_platform.db import create_platform_engine, create_session_factory
-from agent_platform.models import User
-from agent_platform.seed import init_platform_schema, seed_admin
+from agent_platform.app.config import Settings
+from agent_platform.db.engine import create_platform_engine, create_session_factory
+from agent_platform.db.models import User
+from agent_platform.db.seed import init_platform_schema, seed_admin
 
 
 async def test_seed_creates_single_admin(tmp_path):

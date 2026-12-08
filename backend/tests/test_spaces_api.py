@@ -1,8 +1,8 @@
 from datetime import timedelta
 from pathlib import Path
 
-from agent_platform.models import PlatformSpace, utcnow
-from agent_platform.spaces import space_dir
+from agent_platform.db.models import PlatformSpace, utcnow
+from agent_platform.spaces.service import space_dir
 from tests.test_admin_agents import _seed_credential
 from tests.test_admin_users import _admin_id, _seed_agent
 from tests.test_auth_api import auth, login
@@ -271,6 +271,55 @@ async def test_create_session_without_space_is_temporary_and_isolated(
     assert not (
         Path(app.state.settings.workspace_dir) / user_id / workspace_id
     ).exists()
+
+
+async def test_per_user_isolation_shares_temporary_workspace(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+    app.state.settings.sandbox_backend = "opensandbox"
+    app.state.settings.sandbox_isolation = "per_user"
+
+    first = (await _create_session(client, token, agent_id)).json()
+    second = (await _create_session(client, token, agent_id)).json()
+
+    records = await app.state.storage.list_sessions(user_id, agent_id)
+    by_id = {r.id: r for r in records}
+    assert by_id[first["session_id"]].config.workspace_id == "_shared"
+    assert by_id[second["session_id"]].config.workspace_id == "_shared"
+
+    # Explicit spaces remain independent even in per-user mode.
+    space = (
+        await client.post(
+            f"/api/agents/{agent_id}/spaces",
+            headers=auth(token),
+            json={"name": "独立空间"},
+        )
+    ).json()
+    in_space = (
+        await _create_session(client, token, agent_id, space["id"])
+    ).json()
+    records = await app.state.storage.list_sessions(user_id, agent_id)
+    by_id = {r.id: r for r in records}
+    assert by_id[in_space["session_id"]].config.workspace_id == space["id"]
+
+
+async def test_per_user_session_creation_schedules_prewarm(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+    app.state.settings.sandbox_backend = "opensandbox"
+    app.state.settings.sandbox_isolation = "per_user"
+    calls = []
+    app.state.workspace_manager.schedule_prewarm = (
+        lambda **kwargs: calls.append(kwargs)
+    )
+
+    created = (await _create_session(client, token, agent_id)).json()
+
+    assert len(calls) == 1
+    assert calls[0] == {
+        "user_id": user_id,
+        "agent_id": agent_id,
+        "session_id": created["session_id"],
+        "workspace_id": "_shared",
+    }
 
 
 async def test_file_browsing_is_confined_to_the_user_directory(client, app):

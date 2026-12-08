@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from agent_platform.middleware import AuthMiddleware
-from agent_platform.sandbox_workspace import PlatformOpenSandboxWorkspaceManager
+from agent_platform.api.middleware import AuthMiddleware
+from agent_platform.workspace.sandbox.workspace import PlatformOpenSandboxWorkspaceManager
 
 WORKSPACE_ID = "a" * 32
 
