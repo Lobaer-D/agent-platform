@@ -1,0 +1,423 @@
+import {
+  Button,
+  Card,
+  Col,
+  DatePicker,
+  Descriptions,
+  Empty,
+  Row,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import type { Dayjs } from 'dayjs';
+import { useEffect, useMemo, useState } from 'react';
+
+import { api, errorMessage } from '@/api/client';
+import {
+  fetchTraceMessages,
+  fetchTraceSessions,
+  fetchTraceSummary,
+  type TraceMessage,
+  type TraceScope,
+  type TraceSessionItem,
+  type TraceSummary,
+} from '@/api/traces';
+import { MessageTimeline } from '@/components/trace/MessageTimeline';
+
+interface UserOption {
+  id: string;
+  username: string;
+  display_name: string;
+}
+
+interface AgentOption {
+  owner_id: string;
+  agent_id: string;
+  name: string;
+}
+
+type DateRange = [Dayjs | null, Dayjs | null] | null;
+
+const { RangePicker } = DatePicker;
+
+function formatTime(value?: string | null) {
+  if (!value) return '-';
+  return value.replace('T', ' ').slice(0, 19);
+}
+
+export function TracesPage() {
+  const [users, setUsers] = useState<UserOption[]>([]);
+  const [assigned, setAssigned] = useState<AgentOption[]>([]);
+  const [allAgents, setAllAgents] = useState<AgentOption[]>([]);
+  const [userId, setUserId] = useState<string>();
+  const [agentId, setAgentId] = useState<string>();
+  const [scope, setScope] = useState<TraceScope>('all');
+  const [range, setRange] = useState<DateRange>(null);
+
+  const [rows, setRows] = useState<TraceSessionItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+
+  const [selected, setSelected] = useState<TraceSessionItem | null>(null);
+  const [messages, setMessages] = useState<TraceMessage[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [summary, setSummary] = useState<TraceSummary | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
+  const loadUsers = async (query = '') => {
+    try {
+      const { data } = await api.get('/api/admin/users', {
+        params: { query, page_size: 50 },
+      });
+      setUsers(data.items as UserOption[]);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  useEffect(() => {
+    void loadUsers();
+    void api
+      .get('/api/admin/agents')
+      .then(({ data }) => setAllAgents(data.items as AgentOption[]))
+      .catch((error) => message.error(errorMessage(error)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!userId) {
+      setAssigned([]);
+      setAgentId(undefined);
+      return;
+    }
+    void api
+      .get(`/api/admin/users/${userId}/agents`)
+      .then(({ data }) => setAssigned(data.items as AgentOption[]))
+      .catch((error) => message.error(errorMessage(error)));
+  }, [userId]);
+
+  const agentNames = useMemo(() => {
+    const map = new Map<string, string>();
+    allAgents.forEach((agent) => map.set(agent.agent_id, agent.name));
+    return map;
+  }, [allAgents]);
+
+  const agentOptions = useMemo(() => {
+    const ids = new Set(assigned.map((item) => item.agent_id));
+    return allAgents
+      .filter((agent) => ids.has(agent.agent_id))
+      .map((agent) => ({ value: agent.agent_id, label: agent.name }));
+  }, [allAgents, assigned]);
+
+  const loadSessions = async (nextPage = page) => {
+    if (!userId) return;
+    setLoadingSessions(true);
+    try {
+      const data = await fetchTraceSessions({
+        user_id: userId,
+        agent_id: agentId,
+        scope,
+        from: range?.[0]?.toISOString(),
+        to: range?.[1]?.toISOString(),
+        page: nextPage,
+        page_size: 20,
+      });
+      setRows(data.items);
+      setTotal(data.total);
+      setPage(nextPage);
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setLoadingSessions(false);
+    }
+  };
+
+  useEffect(() => {
+    if (userId) void loadSessions(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, agentId, scope, range]);
+
+  const openSession = async (row: TraceSessionItem) => {
+    setSelected(row);
+    setMessages([]);
+    setSummary(null);
+    setHasMore(false);
+    setNextBefore(null);
+    setLoadingDetail(true);
+    try {
+      const [messagePage, summaryData] = await Promise.all([
+        fetchTraceMessages(row.session_id, {
+          user_id: row.user_id,
+          agent_id: row.agent_id,
+          limit: 20,
+        }),
+        fetchTraceSummary(row.session_id, {
+          user_id: row.user_id,
+          agent_id: row.agent_id,
+        }),
+      ]);
+      setMessages(messagePage.messages);
+      setHasMore(messagePage.has_more);
+      setNextBefore(messagePage.next_before);
+      setSummary(summaryData);
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
+  const loadOlder = async () => {
+    if (!selected || !nextBefore) return;
+    try {
+      const data = await fetchTraceMessages(selected.session_id, {
+        user_id: selected.user_id,
+        agent_id: selected.agent_id,
+        before: nextBefore,
+        limit: 20,
+      });
+      setMessages((previous) => [...data.messages, ...previous]);
+      setHasMore(data.has_more);
+      setNextBefore(data.next_before);
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const columns: ColumnsType<TraceSessionItem> = [
+    {
+      title: '会话',
+      dataIndex: 'name',
+      render: (value: string, row) => value || row.session_id,
+    },
+    {
+      title: '智能体',
+      render: (_, row) =>
+        agentNames.get(row.agent_id) ?? row.agent_name ?? row.agent_id,
+    },
+    {
+      title: '来源',
+      dataIndex: 'source',
+      render: (value: TraceSessionItem['source']) => (
+        <Tag color={value === 'archived' ? 'orange' : 'green'}>
+          {value === 'archived' ? '已归档' : '在线'}
+        </Tag>
+      ),
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'created_at',
+      render: (value: string | null) => formatTime(value),
+    },
+    {
+      title: '最后活动',
+      dataIndex: 'updated_at',
+      render: (value: string | null) => formatTime(value),
+    },
+    {
+      title: '删除人',
+      dataIndex: 'deleted_by_username',
+      render: (value: string | null) => value ?? '-',
+    },
+  ];
+
+  return (
+    <Card title="对话追踪">
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Select
+          showSearch
+          filterOption={false}
+          placeholder="搜索用户"
+          style={{ width: 220 }}
+          value={userId}
+          onSearch={(value) => void loadUsers(value)}
+          onChange={(value) => {
+            setUserId(value);
+            setAgentId(undefined);
+            setSelected(null);
+          }}
+          options={users.map((user) => ({
+            value: user.id,
+            label: `${user.display_name || user.username} (${user.username})`,
+          }))}
+        />
+        <Select
+          allowClear
+          placeholder="全部智能体"
+          style={{ width: 200 }}
+          value={agentId}
+          onChange={(value) => setAgentId(value)}
+          options={agentOptions}
+        />
+        <Select
+          style={{ width: 120 }}
+          value={scope}
+          onChange={(value) => setScope(value as TraceScope)}
+          options={[
+            { value: 'all', label: '全部' },
+            { value: 'live', label: '在线' },
+            { value: 'archived', label: '已归档' },
+          ]}
+        />
+        <RangePicker
+          value={range}
+          onChange={(value) => setRange(value as DateRange)}
+        />
+        <Button onClick={() => void loadSessions(1)}>刷新</Button>
+      </Space>
+
+      <Row gutter={16}>
+        <Col span={10}>
+          <Table
+            rowKey="session_id"
+            size="small"
+            loading={loadingSessions}
+            dataSource={rows}
+            columns={columns}
+            pagination={{
+              current: page,
+              total,
+              pageSize: 20,
+              onChange: (next) => void loadSessions(next),
+            }}
+            onRow={(row) => ({
+              onClick: () => void openSession(row),
+            })}
+          />
+        </Col>
+        <Col span={14}>
+          {selected ? (
+            <Spin spinning={loadingDetail}>
+              <Tabs
+                items={[
+                  {
+                    key: 'overview',
+                    label: '概览',
+                    children: summary ? (
+                      <div>
+                        <Descriptions
+                          size="small"
+                          column={2}
+                          items={[
+                            {
+                              key: 'source',
+                              label: '来源',
+                              children:
+                                selected.source === 'archived'
+                                  ? '已归档'
+                                  : '在线',
+                            },
+                            {
+                              key: 'agent',
+                              label: '智能体',
+                              children:
+                                agentNames.get(selected.agent_id) ??
+                                selected.agent_name,
+                            },
+                            {
+                              key: 'created',
+                              label: '创建时间',
+                              children: formatTime(selected.created_at),
+                            },
+                            {
+                              key: 'updated',
+                              label: '最后活动',
+                              children: formatTime(selected.updated_at),
+                            },
+                            {
+                              key: 'messages',
+                              label: '消息数',
+                              children: summary.message_count,
+                            },
+                            {
+                              key: 'tools',
+                              label: '工具调用',
+                              children: summary.tool_call_count,
+                            },
+                            {
+                              key: 'errors',
+                              label: '工具失败',
+                              children: summary.tool_error_count,
+                            },
+                            {
+                              key: 'tokens',
+                              label: 'Token',
+                              children: `${summary.prompt_tokens} in / ${summary.completion_tokens} out`,
+                            },
+                            {
+                              key: 'duration',
+                              label: '时长',
+                              children: `${summary.duration_seconds}s`,
+                            },
+                            {
+                              key: 'deleted',
+                              label: '删除人',
+                              children:
+                                selected.deleted_by_username ?? '-',
+                            },
+                          ]}
+                        />
+                        {summary.tools.length > 0 && (
+                          <Table
+                            style={{ marginTop: 16 }}
+                            size="small"
+                            rowKey="name"
+                            pagination={false}
+                            dataSource={summary.tools}
+                            columns={[
+                              { title: '工具', dataIndex: 'name' },
+                              { title: '调用', dataIndex: 'calls' },
+                              { title: '失败', dataIndex: 'errors' },
+                              {
+                                title: '总耗时(ms)',
+                                dataIndex: 'total_duration_ms',
+                              },
+                              {
+                                title: '最长(ms)',
+                                dataIndex: 'max_duration_ms',
+                              },
+                            ]}
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <Empty description="暂无统计" />
+                    ),
+                  },
+                  {
+                    key: 'messages',
+                    label: '对话时间线',
+                    children: (
+                      <div>
+                        <MessageTimeline messages={messages} />
+                        {hasMore && (
+                          <Button onClick={() => void loadOlder()}>
+                            加载更早消息
+                          </Button>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </Spin>
+          ) : (
+            <Empty description="选择左侧会话查看详情" />
+          )}
+        </Col>
+      </Row>
+      <Typography.Text type="secondary">
+        工具输入/输出与 thinking 默认折叠；查看对话会写入审计日志。
+      </Typography.Text>
+    </Card>
+  );
+}

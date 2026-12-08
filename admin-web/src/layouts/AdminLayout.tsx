@@ -4,6 +4,7 @@ import {
   DashboardOutlined,
   DatabaseOutlined,
   DeploymentUnitOutlined,
+  HistoryOutlined,
   KeyOutlined,
   LogoutOutlined,
   RobotOutlined,
@@ -48,6 +49,7 @@ export function AdminLayout() {
             },
             { key: '/knowledge', icon: <DatabaseOutlined />, label: '知识库' },
             { key: '/credentials', icon: <KeyOutlined />, label: '模型凭据' },
+            { key: '/traces', icon: <HistoryOutlined />, label: '对话追踪' },
             { key: '/audit', icon: <AuditOutlined />, label: '审计日志' },
           ]}
         />

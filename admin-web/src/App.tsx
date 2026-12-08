@@ -12,6 +12,7 @@ import { KnowledgePage } from './pages/KnowledgePage';
 import { LoginPage } from './pages/LoginPage';
 import { MarketMCPPage } from './pages/MarketMCPPage';
 import { MarketSkillsPage } from './pages/MarketSkillsPage';
+import { TracesPage } from './pages/TracesPage';
 import { UsersPage } from './pages/UsersPage';
 
 function RequireAdmin({ children }: { children: ReactNode }) {
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="/market/skills" element={<MarketSkillsPage />} />
             <Route path="/knowledge" element={<KnowledgePage />} />
             <Route path="/credentials" element={<CredentialsPage />} />
+            <Route path="/traces" element={<TracesPage />} />
             <Route path="/audit" element={<AuditPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
