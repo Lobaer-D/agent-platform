@@ -395,16 +395,20 @@ class AuditMiddleware:
                 ),
                 replay,
             )
-        if method == "DELETE" and _match(path, "/sessions"):
-            return (
-                _AuditIntent(
-                    action="session.delete",
-                    resource_type="session",
-                    session_id=path.rsplit("/", 1)[-1] or None,
-                    detail={"agent_id": _query_params(scope).get("agent_id")},
-                ),
-                receive,
-            )
+        if method == "DELETE" and path.startswith("/sessions/"):
+            rest = path[len("/sessions/") :]
+            if rest and "/" not in rest:
+                return (
+                    _AuditIntent(
+                        action="session.delete",
+                        resource_type="session",
+                        session_id=rest,
+                        detail={
+                            "agent_id": _query_params(scope).get("agent_id")
+                        },
+                    ),
+                    receive,
+                )
         params = _query_params(scope)
         if method == "PUT" and path == "/workspace/files/text":
             target = params.get("path") or None
@@ -418,7 +422,10 @@ class AuditMiddleware:
                 ),
                 receive,
             )
-        if method == "POST" and path == "/workspace/skill/upload":
+        if method == "POST" and path in (
+            "/workspace/skill/upload",
+            "/workspace/skill/from-library",
+        ):
             return (
                 _AuditIntent(
                     action="skill.upload",

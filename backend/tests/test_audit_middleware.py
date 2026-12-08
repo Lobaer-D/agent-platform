@@ -154,6 +154,16 @@ async def test_session_delete_records_path_and_query(app):
     assert row.detail["agent_id"] == "a" * 32
 
 
+@pytest.mark.parametrize(
+    "path",
+    ["/sessions", "/sessions/", "/sessions/" + "s" * 32 + "/nested"],
+)
+async def test_session_delete_requires_single_id_segment(app, path):
+    await _invoke(app, "DELETE", path, query="agent_id=" + "a" * 32)
+    await asyncio.sleep(0.1)
+    assert await _all_audits(app) == []
+
+
 async def test_file_write_uses_query_path(app):
     await _invoke(
         app,
@@ -181,6 +191,12 @@ async def test_file_write_uses_query_path(app):
         (
             "POST",
             "/workspace/skill/upload",
+            "skill.upload",
+            None,
+        ),
+        (
+            "POST",
+            "/workspace/skill/from-library",
             "skill.upload",
             None,
         ),

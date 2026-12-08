@@ -231,7 +231,7 @@ CONVERSATION_ARCHIVE_PURGE_BATCH_SIZE=500
 | `session.delete` | `DELETE /sessions/{session_id}` | 从路径提取 `session_id` |
 | `space.create` / `space.rename` / `space.delete` | `spaces.py` 显式埋点 | `agent_id` + `space_id` |
 | `file.write` | `PUT /workspace/files/text`（当前安装版本未提供该路由） | 从 query 记录 `path`、`agent_id`、`session_id`（可用时） |
-| `skill.upload` / `skill.delete` | `POST /workspace/skill/upload`、`DELETE /workspace/skill/{name}` | 记录 `agent_id`、`session_id`（可用时）；删除从路径提取名称 |
+| `skill.upload` / `skill.delete` | `POST /workspace/skill/upload`、`POST /workspace/skill/from-library`、`DELETE /workspace/skill/{name}` | 记录 `agent_id`、`session_id`（可用时）；删除从路径提取名称 |
 | `mcp.add` / `mcp.remove` | `POST /workspace/mcp`、`POST /workspace/mcp/from-library`、`DELETE /workspace/mcp/{name}` | 记录 `agent_id`、`session_id`（可用时）；删除从路径提取名称 |
 | `agent.*` / `credential.*` / `model.*` / `user.*` | 现有 | 管理端操作，用户级 |
 | `trace.view` | 管理端追踪接口 | `session_id`、目标 `user_id` |
