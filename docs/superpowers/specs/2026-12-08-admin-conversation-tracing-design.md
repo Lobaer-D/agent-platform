@@ -236,7 +236,7 @@ CONVERSATION_ARCHIVE_PURGE_BATCH_SIZE=500
 | `agent.*` / `credential.*` / `model.*` / `user.*` | 现有 | 管理端操作，用户级 |
 | `trace.view` | 管理端追踪接口 | `session_id`、目标 `user_id` |
 
-- AgentScope 2.0.12 没有通用文件上传/删除路由，因此工作区文件写入按 `file.write` 审计，工作区技能与 MCP 变更分别按 `skill.*` / `mcp.*` 审计。
+- AgentScope 2.0.12 没有通用文件上传/删除路由，因此工作区文件写入按 `file.write` 审计（当前安装版本未提供 `PUT /workspace/files/text`，该审计暂时休眠，待该路由存在后生效），工作区技能与 MCP 变更分别按 `skill.*` / `mcp.*` 审计。
 - `file.write`、`skill.*`、`mcp.*` 只覆盖写操作，不记录读取，避免大量噪声。
 - `chat.submit` 的 body 解析复用 `AuditMiddleware._buffer_json_body`，解析失败不影响请求继续。
 - 原生 `/sessions/` 路由的响应 id 由服务端生成，中间件无法直接获取，只记录 `agent_id`；平台路由 `/api/agents/{id}/sessions` 在 `user_agents.py` 显式记录 `session_id`。
@@ -368,7 +368,7 @@ GET /api/admin/traces/sessions/{session_id}/operations?user_id=<required>
   "items": [
     {
       "id": "...",
-      "action": "file.upload",
+      "action": "file.write",
       "resource_type": "workspace_file",
       "resource_id": "/path/a.txt",
       "detail": {"path": "/path/a.txt", "agent_id": "..."},
@@ -595,7 +595,7 @@ admin-web/src/
 ### 审计测试
 
 - `chat.submit` 记录 `session_id`。
-- `session.delete`、`space.*`、`file.upload/file.delete` 动作与关联正确。
+- `session.delete`、`space.*`、`file.write` / `skill.*` / `mcp.*` 动作与关联正确。
 
 ### 前端验收
 
