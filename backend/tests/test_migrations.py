@@ -32,4 +32,11 @@ def test_alembic_upgrade_creates_platform_tables(tmp_path):
         "platform_agent_settings",
         "platform_audit_logs",
         "platform_spaces",
+        "platform_trace_sessions",
+        "platform_trace_messages",
     } <= tables
+
+    audit_columns = {
+        column["name"] for column in inspect(engine).get_columns("platform_audit_logs")
+    }
+    assert "session_id" in audit_columns

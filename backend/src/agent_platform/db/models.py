@@ -5,6 +5,8 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
+    Integer,
     String,
     UniqueConstraint,
 )
@@ -189,5 +191,66 @@ class AuditLog(PlatformBase):
     resource_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     resource_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     detail: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    session_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, index=True
+    )
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class TraceSession(PlatformBase):
+    """Snapshot of a session archived just before deletion."""
+
+    __tablename__ = "platform_trace_sessions"
+
+    session_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(32), index=True)
+    username_snapshot: Mapped[str] = mapped_column(String(64), default="")
+    agent_id: Mapped[str] = mapped_column(String(255), index=True)
+    agent_name: Mapped[str] = mapped_column(String(255), default="")
+    workspace_id: Mapped[str] = mapped_column(String(128), default="")
+    name: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    deleted_by: Mapped[str | None] = mapped_column(
+        String(32), nullable=True
+    )
+    deleted_by_username: Mapped[str] = mapped_column(
+        String(64), default="system"
+    )
+    message_count: Mapped[int] = mapped_column(Integer, default=0)
+    tool_call_count: Mapped[int] = mapped_column(Integer, default=0)
+    tool_error_count: Mapped[int] = mapped_column(Integer, default=0)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    archived_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow, index=True
+    )
+    retention_until: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, index=True
+    )
+
+
+class TraceMessage(PlatformBase):
+    """Snapshot of one message belonging to an archived session."""
+
+    __tablename__ = "platform_trace_messages"
+    __table_args__ = (
+        Index(
+            "ix_platform_trace_messages_session_created",
+            "session_id",
+            "created_at",
+        ),
+    )
+
+    session_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    msg_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    role: Mapped[str] = mapped_column(String(16), default="")
+    name: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    payload: Mapped[dict] = mapped_column(JSON)
+    archived_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow
+    )
