@@ -35,9 +35,19 @@ function durationMs(
   call: TraceContentBlock,
   result?: TraceContentBlock,
 ): number | null {
+  // The call's finished_at marks the end of argument streaming. Actual
+  // execution is the paired result's created_at -> finished_at window.
+  const resultStart = result?.created_at
+    ? Date.parse(result.created_at)
+    : NaN;
+  const resultEnd = result?.finished_at
+    ? Date.parse(result.finished_at)
+    : NaN;
+  if (!Number.isNaN(resultStart) && !Number.isNaN(resultEnd)) {
+    return Math.max(0, resultEnd - resultStart);
+  }
   const start = call.created_at ? Date.parse(call.created_at) : NaN;
-  const endRaw = call.finished_at ?? result?.finished_at ?? null;
-  const end = endRaw ? Date.parse(endRaw) : NaN;
+  const end = call.finished_at ? Date.parse(call.finished_at) : NaN;
   if (Number.isNaN(start) || Number.isNaN(end)) return null;
   return Math.max(0, end - start);
 }
@@ -50,6 +60,7 @@ export function ToolCallCard({
   result?: TraceContentBlock;
 }) {
   const state = String(result?.state ?? call.state ?? 'pending');
+  const failed = ['error', 'denied', 'interrupted'].includes(state);
   const ms = durationMs(call, result);
   const items: CollapseProps['items'] = [
     {
@@ -65,7 +76,13 @@ export function ToolCallCard({
       key: 'output',
       label: '输出',
       children: (
-        <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+        <pre
+          style={{
+            margin: 0,
+            whiteSpace: 'pre-wrap',
+            ...(failed ? { color: '#cf1322' } : {}),
+          }}
+        >
           {pretty(result?.output ?? '（无结果）')}
         </pre>
       ),

@@ -74,11 +74,11 @@ def parse_timestamp(value: Any) -> datetime | None:
     return parsed
 
 
-def _duration_ms(start: Any, end: Any) -> int:
+def _duration_ms(start: Any, end: Any) -> int | None:
     first = parse_timestamp(start)
     last = parse_timestamp(end)
     if first is None or last is None:
-        return 0
+        return None
     return max(0, int((last - first).total_seconds() * 1000))
 
 
@@ -96,28 +96,55 @@ def message_stats(payload: dict[str, Any]) -> MessageStats:
         stats.first_at = min(stamps)
         stats.last_at = max(stamps)
 
-    usage = payload.get("usage") or {}
+    usage = payload.get("usage")
+    if not isinstance(usage, dict):
+        usage = {}
     stats.prompt_tokens = int(usage.get("input_tokens") or 0)
     stats.completion_tokens = int(usage.get("output_tokens") or 0)
 
-    for block in payload.get("content") or []:
-        if not isinstance(block, dict):
+    blocks = [
+        block
+        for block in payload.get("content") or []
+        if isinstance(block, dict)
+    ]
+    results = {
+        str(block.get("id") or ""): block
+        for block in blocks
+        if block.get("type") == "tool_result"
+    }
+
+    for block in blocks:
+        if block.get("type") != "tool_result":
             continue
-        kind = block.get("type")
+        if block.get("state") not in TOOL_ERROR_STATES:
+            continue
         name = str(block.get("name") or "")
-        if kind == "tool_call":
-            stats.tool_call_count += 1
-            tool = stats.tools.setdefault(name, ToolStat(name=name))
-            tool.calls += 1
+        stats.tool_error_count += 1
+        tool = stats.tools.setdefault(name, ToolStat(name=name))
+        tool.errors += 1
+
+    for block in blocks:
+        if block.get("type") != "tool_call":
+            continue
+        name = str(block.get("name") or "")
+        stats.tool_call_count += 1
+        tool = stats.tools.setdefault(name, ToolStat(name=name))
+        tool.calls += 1
+        # ``finished_at`` on the call marks the end of argument
+        # streaming; actual execution is the paired result window.
+        result = results.get(str(block.get("id") or ""))
+        duration = None
+        if result is not None:
+            duration = _duration_ms(
+                result.get("created_at"), result.get("finished_at")
+            )
+        if duration is None:
             duration = _duration_ms(
                 block.get("created_at"), block.get("finished_at")
             )
-            tool.total_duration_ms += duration
-            tool.max_duration_ms = max(tool.max_duration_ms, duration)
-        elif kind == "tool_result" and block.get("state") in TOOL_ERROR_STATES:
-            stats.tool_error_count += 1
-            tool = stats.tools.setdefault(name, ToolStat(name=name))
-            tool.errors += 1
+        duration = duration or 0
+        tool.total_duration_ms += duration
+        tool.max_duration_ms = max(tool.max_duration_ms, duration)
     return stats
 
 

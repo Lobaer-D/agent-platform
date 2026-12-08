@@ -42,7 +42,7 @@ def test_summarize_counts_tools_tokens_and_failures():
                     "input": "{}",
                     "state": "finished",
                     "created_at": "2026-12-08T10:00:01",
-                    "finished_at": "2026-12-08T10:00:02.500000",
+                    "finished_at": "2026-12-08T10:00:01.500000",
                 },
                 {
                     "type": "tool_result",
@@ -50,8 +50,9 @@ def test_summarize_counts_tools_tokens_and_failures():
                     "name": "Bash",
                     "state": "error",
                     "output": "boom",
-                    "created_at": "2026-12-08T10:00:02.500000",
-                    "finished_at": "2026-12-08T10:00:02.800000",
+                    # Execution window, not argument streaming.
+                    "created_at": "2026-12-08T10:00:02",
+                    "finished_at": "2026-12-08T10:00:03.500000",
                 },
             ],
         ),
@@ -104,6 +105,30 @@ def test_summarize_ignores_successful_tool_results():
     assert stats.tool_call_count == 1
     assert stats.tool_error_count == 0
     assert stats.tools["Read"].errors == 0
+
+
+def test_tool_duration_falls_back_to_call_window_without_result():
+    stats = summarize(
+        [
+            _payload(
+                "m1",
+                "assistant",
+                content=[
+                    {
+                        "type": "tool_call",
+                        "id": "c1",
+                        "name": "Read",
+                        "created_at": "2026-12-08T10:00:00",
+                        "finished_at": "2026-12-08T10:00:00.700000",
+                    },
+                ],
+            )
+        ]
+    )
+
+    tool = stats.tools["Read"]
+    assert tool.total_duration_ms == 700
+    assert tool.max_duration_ms == 700
 
 
 def test_parse_timestamp_accepts_zulu_and_naive():
