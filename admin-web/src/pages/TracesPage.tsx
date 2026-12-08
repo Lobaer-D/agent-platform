@@ -17,7 +17,7 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
 import {
@@ -72,6 +72,13 @@ export function TracesPage() {
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [summary, setSummary] = useState<TraceSummary | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+
+  const sessionsRequest = useRef(0);
+  const detailRequest = useRef(0);
+  const olderRequest = useRef(0);
+  const selectedRef = useRef<TraceSessionItem | null>(null);
+  selectedRef.current = selected;
 
   const loadUsers = async (query = '') => {
     try {
@@ -119,7 +126,15 @@ export function TracesPage() {
   }, [allAgents, assigned]);
 
   const loadSessions = async (nextPage = page) => {
-    if (!userId) return;
+    if (!userId) {
+      sessionsRequest.current += 1;
+      setRows([]);
+      setTotal(0);
+      setPage(1);
+      setLoadingSessions(false);
+      return;
+    }
+    const request = ++sessionsRequest.current;
     setLoadingSessions(true);
     try {
       const data = await fetchTraceSessions({
@@ -131,28 +146,34 @@ export function TracesPage() {
         page: nextPage,
         page_size: 20,
       });
+      if (request !== sessionsRequest.current) return;
       setRows(data.items);
       setTotal(data.total);
       setPage(nextPage);
     } catch (error) {
+      if (request !== sessionsRequest.current) return;
       message.error(errorMessage(error));
     } finally {
-      setLoadingSessions(false);
+      if (request === sessionsRequest.current) setLoadingSessions(false);
     }
   };
 
   useEffect(() => {
-    if (userId) void loadSessions(1);
+    void loadSessions(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, agentId, scope, range]);
 
   const openSession = async (row: TraceSessionItem) => {
+    const request = ++detailRequest.current;
+    olderRequest.current += 1;
+    selectedRef.current = row;
     setSelected(row);
     setMessages([]);
     setSummary(null);
     setHasMore(false);
     setNextBefore(null);
     setLoadingDetail(true);
+    setLoadingOlder(false);
     try {
       const [messagePage, summaryData] = await Promise.all([
         fetchTraceMessages(row.session_id, {
@@ -165,31 +186,45 @@ export function TracesPage() {
           agent_id: row.agent_id,
         }),
       ]);
+      if (request !== detailRequest.current) return;
+      if (selectedRef.current?.session_id !== row.session_id) return;
       setMessages(messagePage.messages);
       setHasMore(messagePage.has_more);
       setNextBefore(messagePage.next_before);
       setSummary(summaryData);
     } catch (error) {
+      if (request !== detailRequest.current) return;
+      if (selectedRef.current?.session_id !== row.session_id) return;
       message.error(errorMessage(error));
     } finally {
-      setLoadingDetail(false);
+      if (request === detailRequest.current) setLoadingDetail(false);
     }
   };
 
   const loadOlder = async () => {
-    if (!selected || !nextBefore) return;
+    if (!selected || !nextBefore || loadingOlder) return;
+    const session = selected;
+    const cursor = nextBefore;
+    const request = ++olderRequest.current;
+    setLoadingOlder(true);
     try {
-      const data = await fetchTraceMessages(selected.session_id, {
-        user_id: selected.user_id,
-        agent_id: selected.agent_id,
-        before: nextBefore,
+      const data = await fetchTraceMessages(session.session_id, {
+        user_id: session.user_id,
+        agent_id: session.agent_id,
+        before: cursor,
         limit: 20,
       });
+      if (request !== olderRequest.current) return;
+      if (selectedRef.current?.session_id !== session.session_id) return;
       setMessages((previous) => [...data.messages, ...previous]);
       setHasMore(data.has_more);
       setNextBefore(data.next_before);
     } catch (error) {
+      if (request !== olderRequest.current) return;
+      if (selectedRef.current?.session_id !== session.session_id) return;
       message.error(errorMessage(error));
+    } finally {
+      if (request === olderRequest.current) setLoadingOlder(false);
     }
   };
 
@@ -400,7 +435,11 @@ export function TracesPage() {
                       <div>
                         <MessageTimeline messages={messages} />
                         {hasMore && (
-                          <Button onClick={() => void loadOlder()}>
+                          <Button
+                            loading={loadingOlder}
+                            disabled={loadingOlder}
+                            onClick={() => void loadOlder()}
+                          >
                             加载更早消息
                           </Button>
                         )}
