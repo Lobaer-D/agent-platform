@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlparse
@@ -21,6 +22,11 @@ from ..db.engine import create_platform_engine, create_session_factory
 from ..db.models import AgentAssignment
 from ..trace.archive import ArchiveStore
 from ..trace.api import router as trace_router
+from ..trace.langfuse import (
+    agent_tracing_middlewares,
+    build_trace_url,
+    setup_langfuse,
+)
 from ..trace.retention import ArchiveRetentionTask
 from ..trace.service import TraceService
 from ..trace.storage import ArchivingStorage
@@ -45,6 +51,8 @@ from ..workspace.sandbox.reaper import SandboxReaper
 from ..db.seed import init_platform_schema, seed_admin
 from ..workspace.factory import build_workspace_manager
 from ..workspace.preparation import WorkspacePreparer
+
+logger = logging.getLogger(__name__)
 
 
 class SPAStaticFiles(StaticFiles):
@@ -71,6 +79,7 @@ def _create_bus(settings: Settings):
 
 def build_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    langfuse_runtime = setup_langfuse(settings)
     Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
     Path(settings.workspace_dir).mkdir(parents=True, exist_ok=True)
 
@@ -105,12 +114,19 @@ def build_app(settings: Settings | None = None) -> FastAPI:
         session_id: str,
         workspace,
     ):
-        """Attach the sandbox heartbeat only to sandbox workspaces."""
+        """Attach sandbox heartbeat and optional Langfuse tracing."""
+        middlewares = []
         if hasattr(workspace_manager, "touch") and hasattr(
             workspace, "ensure_healthy"
         ):
-            return [SandboxKeepaliveMiddleware(workspace_manager, workspace)]
-        return []
+            middlewares.append(
+                SandboxKeepaliveMiddleware(workspace_manager, workspace)
+            )
+        if langfuse_runtime is not None:
+            middlewares.extend(
+                agent_tracing_middlewares(user_id, agent_id, session_id)
+            )
+        return middlewares
 
     app = create_app(
         storage=storage,
@@ -149,6 +165,10 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.state.settings = settings
+    app.state.langfuse_runtime = langfuse_runtime
+    app.state.langfuse_link = lambda session_id: build_trace_url(
+        settings, session_id
+    )
     app.state.platform_engine = engine
     app.state.platform_session_factory = session_factory
     app.state.archive_store = archive_store
@@ -248,6 +268,11 @@ def build_app(settings: Settings | None = None) -> FastAPI:
                     retention_task.cancel()
                     with suppress(asyncio.CancelledError):
                         await retention_task
+                if langfuse_runtime is not None:
+                    try:
+                        langfuse_runtime.shutdown()
+                    except Exception:
+                        logger.exception("failed to shut down Langfuse tracing")
 
     app.router.lifespan_context = combined_lifespan
 

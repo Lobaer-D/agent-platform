@@ -1,5 +1,10 @@
 from agent_platform.app.config import Settings
-from agent_platform.trace.langfuse import build_trace_url, setup_langfuse
+from agent_platform.trace.langfuse import (
+    PlatformTracingMiddleware,
+    build_trace_url,
+    setup_langfuse,
+)
+from agentscope.middleware import TracingMiddleware
 
 
 def _settings(**kwargs):
@@ -162,3 +167,83 @@ async def test_platform_tracing_middleware_ends_span_on_early_close(monkeypatch)
     await agen.aclose()
 
     assert span.ended is True
+
+
+def _app_settings(tmp_path):
+    return Settings(
+        data_dir=str(tmp_path / "data"),
+        workspace_dir=str(tmp_path / "workspaces"),
+        database_url=f"sqlite+aiosqlite:///{tmp_path}/platform.db",
+        auto_create_tables=True,
+    )
+
+
+def test_disabled_langfuse_leaves_runtime_none(tmp_path):
+    from agent_platform.app.runtime import build_app
+
+    app = build_app(_app_settings(tmp_path))
+
+    assert app.state.langfuse_runtime is None
+    assert app.state.langfuse_link("session-1") is None
+
+
+class _SentinelRuntime:
+    def __init__(self):
+        self.shutdown_calls = 0
+
+    def shutdown(self):
+        self.shutdown_calls += 1
+
+
+def _capture_agent_middlewares(monkeypatch):
+    import agent_platform.app.runtime as runtime_module
+
+    captured = {}
+    real_create_app = runtime_module.create_app
+
+    def spy(*args, **kwargs):
+        captured["factory"] = kwargs["extra_agent_middlewares"]
+        return real_create_app(*args, **kwargs)
+
+    monkeypatch.setattr(runtime_module, "create_app", spy)
+    return captured
+
+
+async def test_enabled_langfuse_appends_tracing_middlewares(tmp_path, monkeypatch):
+    import agent_platform.app.runtime as runtime_module
+
+    sentinel = _SentinelRuntime()
+    monkeypatch.setattr(
+        runtime_module, "setup_langfuse", lambda settings: sentinel
+    )
+    captured = _capture_agent_middlewares(monkeypatch)
+
+    app = runtime_module.build_app(_app_settings(tmp_path))
+    factory = captured["factory"]
+    middlewares = await factory(
+        "user-1", "agent-1", "session-1", object()
+    )
+
+    assert app.state.langfuse_runtime is sentinel
+    assert [type(item) for item in middlewares] == [
+        PlatformTracingMiddleware,
+        TracingMiddleware,
+    ]
+
+
+async def test_langfuse_runtime_shutdown_runs_once_at_lifespan_exit(
+    tmp_path, monkeypatch
+):
+    from asgi_lifespan import LifespanManager
+
+    import agent_platform.app.runtime as runtime_module
+
+    sentinel = _SentinelRuntime()
+    monkeypatch.setattr(
+        runtime_module, "setup_langfuse", lambda settings: sentinel
+    )
+
+    app = runtime_module.build_app(_app_settings(tmp_path))
+    async with LifespanManager(app):
+        assert sentinel.shutdown_calls == 0
+    assert sentinel.shutdown_calls == 1
