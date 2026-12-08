@@ -94,6 +94,23 @@ export interface TraceSummary {
   tools: TraceToolStat[];
 }
 
+export interface TraceOperation {
+  id: string;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  detail: Record<string, unknown> | null;
+  session_id: string | null;
+  correlation: 'session' | 'time_window';
+  created_at: string;
+}
+
+export interface TraceOperations {
+  items: TraceOperation[];
+  total: number;
+  truncated: boolean;
+}
+
 export interface TraceSessionQuery {
   user_id: string;
   agent_id?: string;
@@ -123,6 +140,17 @@ export async function fetchTraceMessages(
 ) {
   const { data } = await api.get<TraceMessagesPage>(
     `/api/admin/traces/sessions/${sessionId}/messages`,
+    { params },
+  );
+  return data;
+}
+
+export async function fetchTraceOperations(
+  sessionId: string,
+  params: { user_id: string; agent_id?: string },
+) {
+  const { data } = await api.get<TraceOperations>(
+    `/api/admin/traces/sessions/${sessionId}/operations`,
     { params },
   );
   return data;

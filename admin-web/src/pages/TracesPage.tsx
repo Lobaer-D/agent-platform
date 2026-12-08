@@ -22,14 +22,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage } from '@/api/client';
 import {
   fetchTraceMessages,
+  fetchTraceOperations,
   fetchTraceSessions,
   fetchTraceSummary,
   type TraceMessage,
+  type TraceOperations,
   type TraceScope,
   type TraceSessionItem,
   type TraceSummary,
 } from '@/api/traces';
 import { MessageTimeline } from '@/components/trace/MessageTimeline';
+import { OperationsTimeline } from '@/components/trace/OperationsTimeline';
 
 interface UserOption {
   id: string;
@@ -74,9 +77,15 @@ export function TracesPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
 
+  const [activeTab, setActiveTab] = useState('overview');
+  const [operations, setOperations] = useState<TraceOperations | null>(null);
+  const [loadingOperations, setLoadingOperations] = useState(false);
+
   const sessionsRequest = useRef(0);
   const detailRequest = useRef(0);
   const olderRequest = useRef(0);
+  const operationsRequest = useRef(0);
+  const operationsLoadedRef = useRef<string | null>(null);
   const selectedRef = useRef<TraceSessionItem | null>(null);
   selectedRef.current = selected;
 
@@ -163,9 +172,38 @@ export function TracesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, agentId, scope, range]);
 
+  const clearOperations = () => {
+    operationsRequest.current += 1;
+    operationsLoadedRef.current = null;
+    setOperations(null);
+    setLoadingOperations(false);
+  };
+
+  const loadOperations = async (session: TraceSessionItem) => {
+    const request = ++operationsRequest.current;
+    setLoadingOperations(true);
+    try {
+      const data = await fetchTraceOperations(session.session_id, {
+        user_id: session.user_id,
+        agent_id: session.agent_id,
+      });
+      if (request !== operationsRequest.current) return;
+      if (selectedRef.current?.session_id !== session.session_id) return;
+      setOperations(data);
+      operationsLoadedRef.current = session.session_id;
+    } catch (error) {
+      if (request !== operationsRequest.current) return;
+      if (selectedRef.current?.session_id !== session.session_id) return;
+      message.error(errorMessage(error));
+    } finally {
+      if (request === operationsRequest.current) setLoadingOperations(false);
+    }
+  };
+
   const openSession = async (row: TraceSessionItem) => {
     const request = ++detailRequest.current;
     olderRequest.current += 1;
+    clearOperations();
     selectedRef.current = row;
     setSelected(row);
     setMessages([]);
@@ -174,6 +212,7 @@ export function TracesPage() {
     setNextBefore(null);
     setLoadingDetail(true);
     setLoadingOlder(false);
+    if (activeTab === 'operations') void loadOperations(row);
     try {
       const [messagePage, summaryData] = await Promise.all([
         fetchTraceMessages(row.session_id, {
@@ -279,6 +318,7 @@ export function TracesPage() {
             setUserId(value);
             setAgentId(undefined);
             setSelected(null);
+            clearOperations();
           }}
           options={users.map((user) => ({
             value: user.id,
@@ -331,8 +371,19 @@ export function TracesPage() {
         </Col>
         <Col span={14}>
           {selected ? (
-            <Spin spinning={loadingDetail}>
+            <Spin spinning={loadingDetail || loadingOperations}>
               <Tabs
+                activeKey={activeTab}
+                onChange={(key) => {
+                  setActiveTab(key);
+                  if (
+                    key === 'operations' &&
+                    selected &&
+                    operationsLoadedRef.current !== selected.session_id
+                  ) {
+                    void loadOperations(selected);
+                  }
+                }}
                 items={[
                   {
                     key: 'overview',
@@ -444,6 +495,17 @@ export function TracesPage() {
                           </Button>
                         )}
                       </div>
+                    ),
+                  },
+                  {
+                    key: 'operations',
+                    label: '平台操作',
+                    children: (
+                      <OperationsTimeline
+                        items={operations?.items ?? []}
+                        total={operations?.total ?? 0}
+                        truncated={operations?.truncated ?? false}
+                      />
                     ),
                   },
                 ]}
