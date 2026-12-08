@@ -228,51 +228,57 @@ def build_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def combined_lifespan(app_: FastAPI):
-        async with original_lifespan(app_):
-            await init_platform_schema(engine, settings)
-            await seed_admin(session_factory, settings)
-            reaper_task = (
-                asyncio.create_task(reaper.run()) if reaper else None
-            )
-            retention_task = None
-            if settings.conversation_archive_retention_days > 0:
-                retention_task = asyncio.create_task(
-                    ArchiveRetentionTask(
-                        archive_store,
-                        interval_seconds=(
-                            settings.conversation_archive_purge_interval_seconds
-                        ),
-                        batch_size=(
-                            settings.conversation_archive_purge_batch_size
-                        ),
-                    ).run()
+        try:
+            async with original_lifespan(app_):
+                await init_platform_schema(engine, settings)
+                await seed_admin(session_factory, settings)
+                reaper_task = (
+                    asyncio.create_task(reaper.run()) if reaper else None
                 )
-            try:
-                yield
-            finally:
-                stop_prewarm = getattr(
-                    workspace_manager, "stop_prewarm", None
-                )
-                if stop_prewarm is not None:
-                    await stop_prewarm()
-                close_lease = getattr(
-                    workspace_manager, "aclose_lease", None
-                )
-                if close_lease is not None:
-                    await close_lease()
-                if reaper_task is not None:
-                    reaper_task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await reaper_task
-                if retention_task is not None:
-                    retention_task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await retention_task
-                if langfuse_runtime is not None:
-                    try:
-                        langfuse_runtime.shutdown()
-                    except Exception:
-                        logger.exception("failed to shut down Langfuse tracing")
+                retention_task = None
+                if settings.conversation_archive_retention_days > 0:
+                    retention_task = asyncio.create_task(
+                        ArchiveRetentionTask(
+                            archive_store,
+                            interval_seconds=(
+                                settings.conversation_archive_purge_interval_seconds
+                            ),
+                            batch_size=(
+                                settings.conversation_archive_purge_batch_size
+                            ),
+                        ).run()
+                    )
+                try:
+                    yield
+                finally:
+                    stop_prewarm = getattr(
+                        workspace_manager, "stop_prewarm", None
+                    )
+                    if stop_prewarm is not None:
+                        await stop_prewarm()
+                    close_lease = getattr(
+                        workspace_manager, "aclose_lease", None
+                    )
+                    if close_lease is not None:
+                        await close_lease()
+                    if reaper_task is not None:
+                        reaper_task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await reaper_task
+                    if retention_task is not None:
+                        retention_task.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await retention_task
+        finally:
+            # Run after AgentScope's lifespan teardown so spans closed while
+            # it cancels in-flight runs still reach the span processor.
+            # This also covers startup failures and exceptions raised while
+            # entering/exiting the original lifespan.
+            if langfuse_runtime is not None:
+                try:
+                    langfuse_runtime.shutdown()
+                except Exception:
+                    logger.exception("failed to shut down Langfuse tracing")
 
     app.router.lifespan_context = combined_lifespan
 

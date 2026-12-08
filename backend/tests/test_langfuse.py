@@ -1,3 +1,7 @@
+from contextlib import asynccontextmanager
+
+import pytest
+
 from agent_platform.app.config import Settings
 from agent_platform.trace.langfuse import (
     PlatformTracingMiddleware,
@@ -188,11 +192,14 @@ def test_disabled_langfuse_leaves_runtime_none(tmp_path):
 
 
 class _SentinelRuntime:
-    def __init__(self):
+    def __init__(self, events=None):
         self.shutdown_calls = 0
+        self._events = events
 
     def shutdown(self):
         self.shutdown_calls += 1
+        if self._events is not None:
+            self._events.append("shutdown")
 
 
 def _capture_agent_middlewares(monkeypatch):
@@ -231,19 +238,100 @@ async def test_enabled_langfuse_appends_tracing_middlewares(tmp_path, monkeypatc
     ]
 
 
-async def test_langfuse_runtime_shutdown_runs_once_at_lifespan_exit(
-    tmp_path, monkeypatch
-):
-    from asgi_lifespan import LifespanManager
+def _fake_lifespan(events, enter_error=None, exit_error=None):
+    @asynccontextmanager
+    async def lifespan(app_):
+        events.append("enter")
+        if enter_error is not None:
+            raise enter_error
+        try:
+            yield
+        finally:
+            events.append("exit")
+            if exit_error is not None:
+                raise exit_error
 
+    return lifespan
+
+
+def _build_app_with_fake_lifespan(
+    tmp_path, monkeypatch, sentinel, fake_lifespan
+):
     import agent_platform.app.runtime as runtime_module
 
-    sentinel = _SentinelRuntime()
     monkeypatch.setattr(
         runtime_module, "setup_langfuse", lambda settings: sentinel
     )
 
-    app = runtime_module.build_app(_app_settings(tmp_path))
-    async with LifespanManager(app):
+    async def _noop(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(runtime_module, "init_platform_schema", _noop)
+    monkeypatch.setattr(runtime_module, "seed_admin", _noop)
+
+    real_create_app = runtime_module.create_app
+
+    def spy(*args, **kwargs):
+        app = real_create_app(*args, **kwargs)
+        app.router.lifespan_context = fake_lifespan
+        return app
+
+    monkeypatch.setattr(runtime_module, "create_app", spy)
+    return runtime_module.build_app(_app_settings(tmp_path))
+
+
+async def test_langfuse_shutdown_runs_after_original_lifespan_exit(
+    tmp_path, monkeypatch
+):
+    events = []
+    sentinel = _SentinelRuntime(events)
+    app = _build_app_with_fake_lifespan(
+        tmp_path, monkeypatch, sentinel, _fake_lifespan(events)
+    )
+
+    async with app.router.lifespan_context(app):
+        assert events == ["enter"]
         assert sentinel.shutdown_calls == 0
+
+    assert events == ["enter", "exit", "shutdown"]
+    assert sentinel.shutdown_calls == 1
+
+
+async def test_langfuse_shutdown_runs_when_entering_lifespan_fails(
+    tmp_path, monkeypatch
+):
+    events = []
+    sentinel = _SentinelRuntime(events)
+    app = _build_app_with_fake_lifespan(
+        tmp_path,
+        monkeypatch,
+        sentinel,
+        _fake_lifespan(events, enter_error=RuntimeError("enter boom")),
+    )
+
+    with pytest.raises(RuntimeError, match="enter boom"):
+        async with app.router.lifespan_context(app):
+            pass
+
+    assert events == ["enter", "shutdown"]
+    assert sentinel.shutdown_calls == 1
+
+
+async def test_langfuse_shutdown_runs_when_exiting_lifespan_fails(
+    tmp_path, monkeypatch
+):
+    events = []
+    sentinel = _SentinelRuntime(events)
+    app = _build_app_with_fake_lifespan(
+        tmp_path,
+        monkeypatch,
+        sentinel,
+        _fake_lifespan(events, exit_error=RuntimeError("exit boom")),
+    )
+
+    with pytest.raises(RuntimeError, match="exit boom"):
+        async with app.router.lifespan_context(app):
+            pass
+
+    assert events == ["enter", "exit", "shutdown"]
     assert sentinel.shutdown_calls == 1
