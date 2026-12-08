@@ -192,7 +192,7 @@ class PlatformTracingMiddleware(MiddlewareBase):
             span.set_attribute(
                 "langfuse.trace.metadata.agent_id", self._agent_id
             )
-            async for item in next_handler():
+            async for item in next_handler(**input_kwargs):
                 yield item
 
 
