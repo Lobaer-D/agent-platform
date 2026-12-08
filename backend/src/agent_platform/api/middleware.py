@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import parse_qs
 
@@ -59,8 +60,25 @@ ADMIN_WRITE_PREFIXES = (
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
+@dataclass
+class _AuditIntent:
+    action: str
+    resource_type: str | None = None
+    resource_id: str | None = None
+    session_id: str | None = None
+    detail: dict[str, Any] | None = None
+
+
 def _match(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith(prefix + "/")
+
+
+def _query_params(scope: dict) -> dict[str, str]:
+    parsed = parse_qs(
+        scope.get("query_string", b"").decode("latin-1"),
+        keep_blank_values=True,
+    )
+    return {key: values[0] for key, values in parsed.items()}
 
 
 def _is_public(path: str, method: str) -> bool:
@@ -350,29 +368,127 @@ class AuditMiddleware:
         self.app = app
         self.session_factory = session_factory
 
-    def _action(self, method: str, path: str) -> str | None:
+    async def _intent(self, scope, method, path, receive):
         if method == "POST" and path in ("/chat/", "/chat"):
-            return "chat.submit"
-        if method not in WRITE_METHODS:
-            return None
-        table = (
-            "agent"
-            if _match(path, "/agent")
-            else "credential"
-            if _match(path, "/credential")
-            else "model"
-            if _match(path, "/model")
-            else None
-        )
-        if table is None:
-            return None
-        verb = {
-            "POST": "create",
-            "PUT": "update",
-            "PATCH": "update",
-            "DELETE": "delete",
-        }[method]
-        return f"{table}.{verb}"
+            body, replay = await _buffer_json_body(receive)
+            body = body if isinstance(body, dict) else {}
+            return (
+                _AuditIntent(
+                    action="chat.submit",
+                    resource_type="session",
+                    session_id=str(body.get("session_id") or "") or None,
+                    detail={"agent_id": body.get("agent_id")},
+                ),
+                replay,
+            )
+        if method == "POST" and path in ("/sessions/", "/sessions"):
+            body, replay = await _buffer_json_body(receive)
+            body = body if isinstance(body, dict) else {}
+            return (
+                _AuditIntent(
+                    action="session.create",
+                    resource_type="session",
+                    detail={
+                        "agent_id": body.get("agent_id"),
+                        "workspace_id": body.get("workspace_id"),
+                    },
+                ),
+                replay,
+            )
+        if method == "DELETE" and _match(path, "/sessions"):
+            return (
+                _AuditIntent(
+                    action="session.delete",
+                    resource_type="session",
+                    session_id=path.rsplit("/", 1)[-1] or None,
+                    detail={"agent_id": _query_params(scope).get("agent_id")},
+                ),
+                receive,
+            )
+        params = _query_params(scope)
+        if method == "PUT" and path == "/workspace/files/text":
+            target = params.get("path") or None
+            return (
+                _AuditIntent(
+                    action="file.write",
+                    resource_type="workspace_file",
+                    resource_id=target,
+                    session_id=params.get("session_id") or None,
+                    detail={"agent_id": params.get("agent_id"), "path": target},
+                ),
+                receive,
+            )
+        if method == "POST" and path == "/workspace/skill/upload":
+            return (
+                _AuditIntent(
+                    action="skill.upload",
+                    resource_type="skill",
+                    session_id=params.get("session_id") or None,
+                    detail={"agent_id": params.get("agent_id")},
+                ),
+                receive,
+            )
+        if (
+            method == "DELETE"
+            and _match(path, "/workspace/skill")
+            and path not in ("/workspace/skill", "/workspace/skill/")
+        ):
+            return (
+                _AuditIntent(
+                    action="skill.delete",
+                    resource_type="skill",
+                    resource_id=path.rsplit("/", 1)[-1] or None,
+                    session_id=params.get("session_id") or None,
+                    detail={"agent_id": params.get("agent_id")},
+                ),
+                receive,
+            )
+        if method == "POST" and path in (
+            "/workspace/mcp",
+            "/workspace/mcp/from-library",
+        ):
+            return (
+                _AuditIntent(
+                    action="mcp.add",
+                    resource_type="mcp",
+                    session_id=params.get("session_id") or None,
+                    detail={"agent_id": params.get("agent_id")},
+                ),
+                receive,
+            )
+        if (
+            method == "DELETE"
+            and _match(path, "/workspace/mcp")
+            and path not in ("/workspace/mcp", "/workspace/mcp/")
+        ):
+            return (
+                _AuditIntent(
+                    action="mcp.remove",
+                    resource_type="mcp",
+                    resource_id=path.rsplit("/", 1)[-1] or None,
+                    session_id=params.get("session_id") or None,
+                    detail={"agent_id": params.get("agent_id")},
+                ),
+                receive,
+            )
+        # Keep the existing agent/credential/model admin-write auditing.
+        if method in WRITE_METHODS:
+            for table in ("agent", "credential", "model"):
+                if _match(path, f"/{table}"):
+                    verb = {
+                        "POST": "create",
+                        "PUT": "update",
+                        "PATCH": "update",
+                        "DELETE": "delete",
+                    }[method]
+                    return (
+                        _AuditIntent(
+                            action=f"{table}.{verb}",
+                            resource_type=table,
+                        ),
+                        receive,
+                    )
+        return None, receive
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -380,8 +496,8 @@ class AuditMiddleware:
 
         method = scope.get("method", "GET")
         path = scope.get("path", "")
-        action = self._action(method, path)
-        if action is None:
+        intent, receive = await self._intent(scope, method, path, receive)
+        if intent is None:
             return await self.app(scope, receive, send)
 
         user = (scope.get("state") or {}).get("user") or {}
@@ -396,10 +512,11 @@ class AuditMiddleware:
                         self.session_factory,
                         user_id=user.get("id"),
                         username=user.get("username", ""),
-                        action=action,
-                        resource_type=(
-                            action.split(".")[0] if "." in action else None
-                        ),
+                        action=intent.action,
+                        resource_type=intent.resource_type,
+                        resource_id=intent.resource_id,
+                        session_id=intent.session_id,
+                        detail=intent.detail,
                         ip=scope.get("client", (None, None))[0],
                     )
                 )
