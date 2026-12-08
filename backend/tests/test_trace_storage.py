@@ -118,6 +118,43 @@ async def test_delete_message_archives_before_deleting(tmp_path):
     await engine.dispose()
 
 
+async def test_oversized_session_aborts_archive(tmp_path, monkeypatch):
+    engine, factory, storage = await _make_storage(tmp_path)
+    page = [
+        Msg(
+            name="user",
+            role="user",
+            content=[TextBlock(text="x")],
+            id="m1",
+        )
+    ]
+    calls = 0
+
+    async def always_more(user_id, session_id, limit=50, before=None):
+        nonlocal calls
+        calls += 1
+        return page, True
+
+    monkeypatch.setattr(storage, "list_messages", always_more)
+
+    with pytest.raises(RuntimeError, match="too large to archive"):
+        await storage._all_messages(USER_ID, "s" * 32)
+    assert calls == 100
+
+    async with storage:
+        await storage.upsert_session(
+            USER_ID, AGENT_ID, _config(), session_id="s" * 32
+        )
+        with pytest.raises(RuntimeError, match="too large to archive"):
+            await storage.delete_session(USER_ID, AGENT_ID, "s" * 32)
+        assert (
+            await storage.get_session(USER_ID, AGENT_ID, "s" * 32)
+            is not None
+        )
+
+    await engine.dispose()
+
+
 class _FailingStore:
     async def archive_session(self, **kwargs):
         raise RuntimeError("archive unavailable")

@@ -11,6 +11,9 @@ from agentscope.app.storage import AsyncSQLAlchemyStorage
 from ..db.models import utcnow
 from .archive import ArchiveStore
 
+_MAX_ARCHIVE_PAGES = 100
+_ARCHIVE_PAGE_SIZE = 200
+
 _actor: contextvars.ContextVar[tuple[str | None, str]] = contextvars.ContextVar(
     "delete_actor",
     default=(None, "system"),
@@ -108,17 +111,21 @@ class ArchivingStorage(AsyncSQLAlchemyStorage):
     async def _all_messages(self, user_id: str, session_id: str) -> list:
         collected = []
         before = None
-        for _ in range(100):
+        for _ in range(_MAX_ARCHIVE_PAGES):
             page, has_more = await self.list_messages(
                 user_id,
                 session_id,
-                limit=200,
+                limit=_ARCHIVE_PAGE_SIZE,
                 before=before,
             )
             if not page:
-                break
+                return collected
             collected = page + collected
             if not has_more:
-                break
+                return collected
             before = page[0].id
-        return collected
+        raise RuntimeError(
+            "session too large to archive safely: "
+            f"{session_id} exceeds {_MAX_ARCHIVE_PAGES * _ARCHIVE_PAGE_SIZE} "
+            "messages"
+        )
