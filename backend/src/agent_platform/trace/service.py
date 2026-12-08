@@ -167,15 +167,18 @@ class TraceService:
         start = _naive(start)
         end = _naive(end)
         items: list[dict[str, Any]] = []
+        live_ids: set[str] = set()
 
         if scope in ("live", "all"):
             names = await self._agent_names(user_id)
             for record in await self._live_records(user_id, agent_id):
+                # Live sessions filter by last activity.
                 stamp = record.updated_at or record.created_at
                 if start is not None and stamp < start:
                     continue
                 if end is not None and stamp > end:
                     continue
+                live_ids.add(record.id)
                 items.append(
                     self._live_item(
                         record, names.get(record.agent_id, "")
@@ -183,6 +186,7 @@ class TraceService:
                 )
 
         if scope in ("archived", "all"):
+            # Archived sessions filter by deletion time.
             rows, _ = await self._archive.list_sessions(
                 user_id=user_id,
                 agent_id=agent_id,
@@ -191,7 +195,13 @@ class TraceService:
                 offset=0,
                 limit=10000,
             )
-            items.extend(self._archived_item(row) for row in rows)
+            # If the archive commit succeeded but the live delete failed,
+            # both copies exist; show the live row only under scope=all.
+            items.extend(
+                self._archived_item(row)
+                for row in rows
+                if not (scope == "all" and row.session_id in live_ids)
+            )
 
         items.sort(
             key=lambda item: item["updated_at"] or item["created_at"] or "",

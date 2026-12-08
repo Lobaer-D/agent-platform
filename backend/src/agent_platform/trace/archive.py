@@ -47,9 +47,9 @@ class ArchiveStore:
             else None
         )
         async with self._session_factory() as session:
-            # A single message may already have been archived by
-            # ``delete_message``. Merge it back in so session statistics
-            # still cover messages the user removed individually.
+            # A retry can reach this point after the archive commit
+            # succeeded but the underlying delete failed. Merge existing
+            # rows so statistics still cover them.
             existing = (
                 await session.execute(
                     select(TraceMessage).where(
@@ -92,16 +92,6 @@ class ArchiveStore:
             row.retention_until = retention_until
             for payload in messages:
                 await self._upsert_message(session, session_id, payload)
-            await session.commit()
-
-    async def archive_message(
-        self,
-        *,
-        session_id: str,
-        payload: dict,
-    ) -> None:
-        async with self._session_factory() as session:
-            await self._upsert_message(session, session_id, payload)
             await session.commit()
 
     async def _upsert_message(

@@ -14,6 +14,7 @@ async def record_audit(
     action: str,
     resource_type: str | None = None,
     resource_id: str | None = None,
+    session_id: str | None = None,
     detail: dict[str, Any] | None = None,
     ip: str | None = None,
 ) -> None:
@@ -25,6 +26,7 @@ async def record_audit(
             action=action,
             resource_type=resource_type,
             resource_id=resource_id,
+            session_id=session_id,
             detail=detail,
             ip=ip,
         )

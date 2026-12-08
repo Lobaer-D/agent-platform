@@ -127,26 +127,6 @@ async def test_archive_session_is_idempotent(archive_env):
         assert session_row.message_count == 2
 
 
-async def test_archive_message_without_session_row(archive_env):
-    store, factory = archive_env
-
-    await store.archive_message(
-        session_id="s1",
-        payload={
-            "id": "m9",
-            "role": "user",
-            "name": "u",
-            "created_at": "2026-12-08T10:00:00",
-            "content": [],
-        },
-    )
-
-    async with factory() as session:
-        row = await session.get(TraceMessage, ("s1", "m9"))
-        assert row is not None
-        assert row.role == "user"
-
-
 async def test_list_messages_uses_before_cursor(archive_env):
     store, _ = archive_env
     await store.archive_session(

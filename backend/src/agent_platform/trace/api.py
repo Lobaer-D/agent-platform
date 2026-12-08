@@ -70,6 +70,7 @@ async def list_messages(
         action="trace.view",
         resource_type="session",
         resource_id=session_id,
+        session_id=session_id,
         detail={
             "target_user_id": user_id,
             "agent_id": agent_id,

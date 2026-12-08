@@ -90,7 +90,7 @@ async def test_delete_session_archives_all_messages(tmp_path):
     await engine.dispose()
 
 
-async def test_delete_message_archives_before_deleting(tmp_path):
+async def test_delete_message_does_not_archive_live_compaction(tmp_path):
     engine, factory, storage = await _make_storage(tmp_path)
     async with storage:
         await storage.upsert_session(
@@ -107,13 +107,14 @@ async def test_delete_message_archives_before_deleting(tmp_path):
             ),
         )
 
+        # AgentScope calls this when completed Live segments leave its
+        # bounded runtime window; it is not a user delete.
         assert await storage.delete_message(USER_ID, "s" * 32, "m1")
         assert await storage.get_message(USER_ID, "s" * 32, "m1") is None
 
     async with factory() as session:
         row = await session.get(TraceMessage, ("s" * 32, "m1"))
-        assert row is not None
-        assert row.payload["content"][0]["text"] == "hello"
+        assert row is None
 
     await engine.dispose()
 
