@@ -8,6 +8,7 @@ from agent_platform.api.middleware import AuditMiddleware
 from agent_platform.db.models import AuditLog
 
 from tests.test_auth_api import auth, login
+from tests.test_spaces_api import _setup as _setup_platform
 from tests.test_trace_api import _seed_session, _setup
 
 USER_ID = "u" * 32
@@ -303,5 +304,27 @@ async def test_session_create_end_to_end(client, app):
     row = await _wait_audit(app, "session.create")
     assert row is not None
     assert row.session_id is None
+    assert row.detail["agent_id"] == agent_id
+    assert row.user_id == user_id
+
+
+async def test_platform_session_create_is_audited(client, app):
+    # The platform route needs a bound model and credential, so reuse the
+    # spaces test setup rather than the bare trace fixture.
+    _, token, user_id, agent_id = await _setup_platform(client, app)
+
+    response = await client.post(
+        f"/api/agents/{agent_id}/sessions",
+        json={},
+        headers=auth(token),
+    )
+    assert response.status_code == 201, response.text
+    session_id = response.json()["session_id"]
+
+    row = await _wait_audit(app, "session.create")
+    assert row is not None
+    assert row.resource_type == "session"
+    assert row.resource_id == session_id
+    assert row.session_id == session_id
     assert row.detail["agent_id"] == agent_id
     assert row.user_id == user_id

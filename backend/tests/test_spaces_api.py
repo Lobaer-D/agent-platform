@@ -1,7 +1,9 @@
 from datetime import timedelta
 from pathlib import Path
 
-from agent_platform.db.models import PlatformSpace, utcnow
+from sqlalchemy import select
+
+from agent_platform.db.models import AuditLog, PlatformSpace, utcnow
 from agent_platform.spaces.service import space_dir
 from tests.test_admin_agents import _seed_credential
 from tests.test_admin_users import _admin_id, _seed_agent
@@ -512,3 +514,58 @@ async def test_non_admin_cannot_set_workspace_id_on_raw_session_create(
     # it may fail validation there, but the middleware must not deny it.
     passed = await client.post("/sessions/", headers=auth(token), json={})
     assert passed.status_code != 403, passed.text
+
+
+async def _space_audits(app, action, resource_id):
+    async with app.state.platform_session_factory() as session:
+        return (
+            (
+                await session.execute(
+                    select(AuditLog).where(
+                        AuditLog.action == action,
+                        AuditLog.resource_id == resource_id,
+                    )
+                )
+            ).scalars().all()
+        )
+
+
+async def test_space_create_rename_delete_are_audited(client, app):
+    _, token, user_id, agent_id = await _setup(client, app)
+
+    created = await client.post(
+        f"/api/agents/{agent_id}/spaces",
+        headers=auth(token),
+        json={"name": "审计空间"},
+    )
+    assert created.status_code == 201, created.text
+    space_id = created.json()["id"]
+
+    rows = await _space_audits(app, "space.create", space_id)
+    assert len(rows) == 1
+    assert rows[0].user_id == user_id
+    assert rows[0].detail["agent_id"] == agent_id
+    assert rows[0].detail["name"] == "审计空间"
+
+    renamed = await client.patch(
+        f"/api/agents/{agent_id}/spaces/{space_id}",
+        headers=auth(token),
+        json={"name": "改名后"},
+    )
+    assert renamed.status_code == 200, renamed.text
+
+    rows = await _space_audits(app, "space.rename", space_id)
+    assert len(rows) == 1
+    assert rows[0].detail["agent_id"] == agent_id
+    assert rows[0].detail["name"] == "改名后"
+
+    deleted = await client.delete(
+        f"/api/agents/{agent_id}/spaces/{space_id}",
+        headers=auth(token),
+    )
+    assert deleted.status_code == 204, deleted.text
+
+    rows = await _space_audits(app, "space.delete", space_id)
+    assert len(rows) == 1
+    assert rows[0].detail["agent_id"] == agent_id
+    assert rows[0].detail["name"] == "改名后"
