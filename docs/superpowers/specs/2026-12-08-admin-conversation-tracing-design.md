@@ -227,16 +227,19 @@ CONVERSATION_ARCHIVE_PURGE_BATCH_SIZE=500
 | --- | --- | --- |
 | `login` / `login_failed` | 现有 | 用户级 |
 | `chat.submit` | `POST /chat/` | 缓冲请求体，记录 `session_id`、`agent_id` |
-| `session.create` | `POST /sessions`、`POST /api/agents/{agent_id}/sessions` | 从路径/响应记录 `session_id`、`agent_id` |
+| `session.create` | `POST /sessions`、`POST /api/agents/{agent_id}/sessions` | 原生路由从请求体记录 `agent_id`（响应 id 由服务端生成，中间件无法获取，故不记 `session_id`）；平台路由显式记录 `session_id`、`agent_id` |
 | `session.delete` | `DELETE /sessions/{session_id}` | 从路径提取 `session_id` |
 | `space.create` / `space.rename` / `space.delete` | `spaces.py` 显式埋点 | `agent_id` + `space_id` |
-| `file.upload` / `file.delete` | `POST /workspace/files`、`DELETE /workspace/...` | 记录 `path`、`agent_id`、`session_id`（可用时） |
+| `file.write` | `PUT /workspace/files/text`（当前安装版本未提供该路由） | 从 query 记录 `path`、`agent_id`、`session_id`（可用时） |
+| `skill.upload` / `skill.delete` | `POST /workspace/skill/upload`、`DELETE /workspace/skill/{name}` | 记录 `agent_id`、`session_id`（可用时）；删除从路径提取名称 |
+| `mcp.add` / `mcp.remove` | `POST /workspace/mcp`、`POST /workspace/mcp/from-library`、`DELETE /workspace/mcp/{name}` | 记录 `agent_id`、`session_id`（可用时）；删除从路径提取名称 |
 | `agent.*` / `credential.*` / `model.*` / `user.*` | 现有 | 管理端操作，用户级 |
 | `trace.view` | 管理端追踪接口 | `session_id`、目标 `user_id` |
 
-- `file.upload` / `file.delete` 只覆盖写操作，不记录读取，避免大量噪声。
+- AgentScope 2.0.12 没有通用文件上传/删除路由，因此工作区文件写入按 `file.write` 审计，工作区技能与 MCP 变更分别按 `skill.*` / `mcp.*` 审计。
+- `file.write`、`skill.*`、`mcp.*` 只覆盖写操作，不记录读取，避免大量噪声。
 - `chat.submit` 的 body 解析复用 `AuditMiddleware._buffer_json_body`，解析失败不影响请求继续。
-- `session.create` 的响应 id 无法在中间件中直接获取时，优先在平台自己的创建路由（`user_agents.py`）显式记录；AgentScope 原生路由至少记录 `agent_id` 与动作。
+- 原生 `/sessions/` 路由的响应 id 由服务端生成，中间件无法直接获取，只记录 `agent_id`；平台路由 `/api/agents/{id}/sessions` 在 `user_agents.py` 显式记录 `session_id`。
 
 ### 9.2 关联规则
 
@@ -380,6 +383,8 @@ GET /api/admin/traces/sessions/{session_id}/operations?user_id=<required>
 ```
 
 按 9.2 的规则查询，按时间升序返回。v1 不分页，最多返回 500 条；超出时 `total` 给出真实总数，`items` 截断并在响应中返回 `truncated: true`。
+
+- 时间窗口关联会包含该用户在会话存续期间的非会话操作（例如登录），这是预期内的噪声；带有不同非空 `session_id` 的行不会出现在本会话时间线中。
 
 ### 10.5 Langfuse 配置
 
