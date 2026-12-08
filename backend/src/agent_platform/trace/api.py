@@ -98,3 +98,20 @@ async def session_summary(
         )
     except KeyError:
         raise HTTPException(status_code=404, detail="会话不存在")
+
+
+@router.get("/sessions/{session_id}/operations")
+async def session_operations(
+    session_id: str,
+    request: Request,
+    user_id: str = Query(...),
+    agent_id: str | None = None,
+) -> dict:
+    try:
+        return await request.app.state.trace_service.list_operations(
+            user_id=user_id,
+            session_id=session_id,
+            agent_id=agent_id,
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail="会话不存在")
