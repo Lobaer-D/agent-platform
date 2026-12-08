@@ -24,6 +24,8 @@ API_PREFIXES = (
     "/agent",
     "/sessions",
     "/chat",
+    "/background-tasks",
+    "/channels",
     "/credential",
     "/model",
     "/embedding-model",

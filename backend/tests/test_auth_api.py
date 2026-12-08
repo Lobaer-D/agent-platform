@@ -70,6 +70,18 @@ async def test_forged_user_id_header_is_overridden(client):
     assert response.status_code == 200
 
 
+async def test_background_task_api_is_authenticated(client):
+    # Previously this prefix was treated as a public client-side route, so
+    # the route saw no injected x-user-id and returned 401, which the
+    # "后台工具" panel surfaced as a load error.
+    assert (await client.get("/background-tasks")).status_code == 401
+
+    token = await login(client)
+    listed = await client.get("/background-tasks", headers=auth(token))
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["tasks"] == []
+
+
 async def test_knowledge_base_api_is_authenticated_and_admin_only(client):
     # Previously this prefix was treated as a public client-side route, so
     # the route saw no injected x-user-id and returned 422 instead of 401.
