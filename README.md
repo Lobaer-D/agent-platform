@@ -38,6 +38,9 @@ cp .env.example .env
 | `AUTO_CREATE_TABLES` | 启动时自动建表 | `true` |
 | `RUN_MIGRATIONS` | 启动时先执行 `alembic upgrade head` | `false` |
 | `CORS_ORIGINS` | 允许跨域的前端来源（直连后端时使用） | 三个本地地址 |
+| `CONVERSATION_ARCHIVE_RETENTION_DAYS` | 已删除会话归档保留期（天），`0` 表示永久 | `90` |
+| `CONVERSATION_ARCHIVE_PURGE_INTERVAL_SECONDS` | 过期归档清理任务执行间隔（秒） | `86400` |
+| `CONVERSATION_ARCHIVE_PURGE_BATCH_SIZE` | 每批删除的归档会话数 | `500` |
 | `UV_IMAGE` | 后端构建使用的 uv 镜像（内网可替换） | `ghcr.io/astral-sh/uv:0.8` |
 
 `DATABASE_URL`、`REDIS_URL` 由 compose 根据上面的配置自动生成，无需手写。

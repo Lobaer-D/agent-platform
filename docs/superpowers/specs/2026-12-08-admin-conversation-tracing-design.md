@@ -97,7 +97,9 @@ AgentScope 已经把完整对话写入 `messages` 表：每条消息 `payload` �
 
 ## 6. 数据模型
 
-新增 Alembic 迁移，`down_revision = "a1b2c3d4e5f6"`，新 revision 例如 `b2c3d4e5f6a7`。模型定义放在 `backend/src/agent_platform/db/models.py`，`auto_create_tables=true` 时由 `PlatformBase.metadata.create_all` 一并创建。
+新增 Alembic 迁移，`down_revision = "a1b2c3d4e5f6"`，新 revision 例如 `b2c3d4e5f6a7`。模型定义放在 `backend/src/agent_platform/db/models.py`。
+
+注意 `auto_create_tables=true` 时 `PlatformBase.metadata.create_all` **只创建缺失的表**，不会修改已存在的表。因此对升级前已有的数据库，`init_platform_schema` 会在 `create_all` 之后检查并补上 `platform_audit_logs.session_id` 列与 `ix_platform_audit_logs_session_id` 索引（幂等）；全新数据库仍由 `create_all` 一次建好。生产环境仍推荐 `RUN_MIGRATIONS=true`（Alembic）作为正式迁移路径。
 
 ### 6.1 `platform_trace_sessions`
 
@@ -174,16 +176,11 @@ delete_session(user_id, agent_id, session_id):
 
 实现上通过 `contextvars` 或显式参数传递“当前操作者”，避免污染 storage 的公开签名。推荐在 `ArchivingStorage` 上提供 `set_delete_actor(user_id, username)` 上下文管理器，由 FastAPI 中间件或删除路由在调用前设置。
 
-### 7.3 `delete_message` 流程
+### 7.3 `delete_message` 不做归档
 
-```
-delete_message(user_id, session_id, message_id):
-  1. message = await self.get_message(user_id, session_id, message_id)
-  2. if message is not None: 归档该条消息（upsert）
-  3. 再调用 super().delete_message(...)
-```
+Phase 1 **不在 storage 层归档单条消息**。AgentScope 的实时会话在已完成 Live 段落离开有界运行时窗口时会调用 `storage.delete_message`（`_webrtc_session._persist_state`），这不是用户删除；在 storage hook 中归档会在在线会话上写入归档行、产生保留期清不掉的孤儿消息，且归档错误会中断实时持久化循环。
 
-这样“先删单条、后删整个会话”不会丢消息；会话归档时对同一 `(session_id, msg_id)` 做 upsert，幂等。
+平台 Phase 1 也没有用户可见的单条消息删除路由。因此不覆盖 `delete_message`；若未来版本新增该路由，应只在该路由内归档，永远不要放回 storage hook。
 
 ### 7.4 统计口径
 
@@ -296,6 +293,7 @@ GET /api/admin/traces/sessions
 - `user_id` 必填。管理端先选用户，再选该用户被分配的智能体（复用 `GET /api/admin/users/{user_id}/agents`）。
 - 在线会话：通过 `platform_agent_assignments` 找到该用户被分配的 `(owner_id, agent_id)`，逐个调用 `storage.list_sessions(user_id, agent_id)`，再按时间合并、过滤、分页。用户被分配的智能体数量通常很少。
 - 归档会话：查 `platform_trace_sessions`。
+- 在线会话按 `updated_at` 过滤时间范围，归档会话按 `deleted_at` 过滤；`scope=all` 时若同一 `session_id` 同时存在在线与归档行（归档已提交但底层删除失败），只展示在线行。
 - 在线会话的统计字段为 `null`，由 summary 接口按需计算；归档会话直接返回归档时统计。
 - `agent_name` 通过分配信息 + 管理端已有智能体列表解析；解析不到时显示 `agent_id`。
 
@@ -567,10 +565,11 @@ admin-web/src/
 
 - `test_trace_archive.py`
   - 删除会话后归档会话行与全部消息，统计正确（工具调用、失败、token）。
-  - 删除单条消息先归档、再删会话仍完整。
-  - `delete_message` 幂等。
+  - 会话归档重试幂等（归档已提交、底层删除失败后重试不丢消息）。
   - 归档写入失败时 `delete_session` 抛错且原数据仍在。
   - 归档 actor 记录正确。
+- `test_trace_storage.py`
+  - `delete_message` 删除在线消息但不写归档行（实时压缩不应产生归档）。
 - `test_trace_retention.py`
   - 保留期 0 不清理。
   - 过期归档被删除，未过期保留。
@@ -609,7 +608,8 @@ Phase 1 不依赖 Phase 2/3，可独立交付。每个阶段对应独立的实�
 
 ## 17. 已知限制
 
-- **团队/子智能体会话**：在线列表通过“用户被分配的智能体”枚举会话；如果团队 worker 会话属于另一个未分配给该用户的 agent，在线列表可能看不到。归档仍会在删除时捕获。后续可扩展为按 `team_id` 聚合。
+- **团队/子智能体会话**：平台目前不创建 AgentScope 团队（`backend/src/agent_platform` 中无 `team` 用法），因此 Phase 1 不存在 worker 会话，删除时只归档被删除的会话本身。若将来采用团队，AgentScope 的级联删除会绕过公开删除 hook，必须把归档扩展到 worker 会话，并按 `team_id` 聚合。
+- **时区**：AgentScope 消息块时间戳是服务端本地时间，平台时间戳按 naive UTC 存储。后端应在 UTC 时区运行；compose 默认 `TZ=UTC`。同一会话内的排序与耗时不受影响，但非 UTC 主机上展示的墙上时间会错标。
 - **在线会话统计**：`message_count` 等字段在列表页为空，需要打开 summary 才计算，避免列表扫描大量 JSON。
 - **删除时的并发回复**：快照以读取时刻为准，不等待聊天运行锁；若删除时仍有回复进行中，最后几条消息可能不在快照中。
 - **全文检索**：本期不做，只有用户/智能体/时间/会话 id 过滤。
