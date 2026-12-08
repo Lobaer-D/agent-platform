@@ -60,6 +60,15 @@ class Settings(BaseSettings):
     # the first workspace lookup. Presets that need MCP/skill metadata
     # still initialize eagerly (the tool list must come from the sandbox).
     sandbox_lazy_create: bool = True
+    # Workspace runtime model.
+    # ``full``: MCP, skills and builtin tools all live in the sandbox
+    #   (the current default).
+    # ``hybrid``: MCP/skills are local to the backend and the sandbox
+    #   only provides shell/file execution. The sandbox is created on
+    #   the first builtin tool call, so a chat-only turn never pays the
+    #   provisioning cost. Requires ``sandbox_mount_mode=pvc`` and a
+    #   shared volume whose paths match the backend's workspace root.
+    sandbox_runtime_mode: Literal["full", "hybrid"] = "full"
     # per_session: every temporary session gets its own workspace and
     # sandbox. per_user: all temporary sessions of a user share one
     # workspace/sandbox (explicit "spaces" stay separate). Only the

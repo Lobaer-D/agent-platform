@@ -11,6 +11,7 @@ from agent_platform.workspace.sandbox.workspace import (
     PlatformOpenSandboxWorkspaceManager,
     mounted_cache_volume_name,
     mounted_volume_name,
+    sandbox_metadata_workspace_id,
 )
 
 WORKSPACE_ID = "a" * 32
@@ -48,6 +49,41 @@ def test_mounted_volume_name_fits_server_schema():
     assert re.fullmatch(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?", name)
     assert name == mounted_volume_name(USER_ID, WORKSPACE_ID)
     assert name != mounted_volume_name(USER_ID, "d" * 32)
+
+
+def test_shared_workspace_id_is_metadata_safe():
+    assert sandbox_metadata_workspace_id(WORKSPACE_ID) == WORKSPACE_ID
+    assert sandbox_metadata_workspace_id("tmp_session-1") == "tmp_session-1"
+    # ``_shared`` starts with an underscore, which OpenSandbox rejects.
+    encoded = sandbox_metadata_workspace_id("_shared")
+    assert encoded == sandbox_metadata_workspace_id("_shared")
+    assert encoded != "_shared"
+    assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,61}[A-Za-z0-9]", encoded)
+
+
+async def test_create_sandbox_uses_metadata_safe_workspace_id(
+    monkeypatch, tmp_path
+):
+    workspace = MountedOpenSandboxWorkspace(
+        workspace_id="_shared",
+        user_id=USER_ID,
+        workspace_subpath="_shared",
+        volume_name="agent-platform-backend-data",
+        volume_subpath=f"workspaces/{USER_ID}",
+    )
+    captured = {}
+
+    async def fake_create(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr("opensandbox.Sandbox.create", fake_create)
+
+    await workspace._create_sandbox()
+
+    assert captured["metadata"]["agentscope.workspace.id"] == (
+        sandbox_metadata_workspace_id("_shared")
+    )
 
 
 def test_host_volume_spec(tmp_path):

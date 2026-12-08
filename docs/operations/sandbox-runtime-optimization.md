@@ -2,6 +2,8 @@
 
 > 范围：`my_agent` 当前实现（AgentScope 2.x + OpenSandbox）、Tencent/WeKnora、agentscope-ai/QwenPaw。
 >
+> 运行时对象与“本地工作区 + exec-only 沙箱”的详细设计见 [workspace-sandbox-runtime-design.md](workspace-sandbox-runtime-design.md)。
+>
 > 结论先行：**现有方向是对的**——按会话绑定工作区、首次访问才创建沙箱、空闲后暂停而不是销毁。真正缺的是 WeKnora 已经补齐的那套“生命周期闭环”：**明确的沙箱寿命与保活、会话级回收、孤儿清扫、多副本协调**。QwenPaw 的“每次工具调用一个沙箱”属于另一层问题（单机工具级隔离），不应替换现有会话级沙箱，只适合借鉴其策略与超时模型。
 
 ---
@@ -451,7 +453,8 @@ sandbox_assignments(
 
 已完成：
 
-- **创建时机**：`SANDBOX_LAZY_CREATE=true`。`get_workspace` 只返回冷态工作区，内置工具绑定 `LazyOpenSandboxBackend`，首次 shell/文件操作才 `ensure_initialized()`。无 MCP/技能预设的纯聊天会话不会创建沙箱；有预设的会话仍会在首轮准备时创建，因为工具清单必须来自沙箱。
+- **创建时机（`full` 模式）**：`SANDBOX_LAZY_CREATE=true`。`get_workspace` 只返回冷态工作区，内置工具绑定 `LazyOpenSandboxBackend`，首次 shell/文件操作才 `ensure_initialized()`。无 MCP/技能预设的纯聊天会话不会创建沙箱；有预设的会话仍会在首轮准备时创建，因为工具清单必须来自沙箱。
+- **`hybrid` 运行时（参考 WeKnora）**：新增 `SANDBOX_RUNTIME_MODE=full|hybrid`（默认 `full`）。`hybrid` 使用 `HybridOpenSandboxWorkspace(LocalWorkspace)`：MCP/技能在 backend 本地，工作区首次访问不创建沙箱；内置 Read/Write/Edit/Glob/Grep/Bash 绑定 `LazySandboxBackend`，第一次真实工具调用才创建“裸执行沙箱”（无 gateway/MCP/技能）。沙箱把用户卷挂到与 backend 相同的绝对路径，复用 assignment、租约、准入、reaper、镜像滚动与指标。要求 `pvc` 挂载，`hybrid` 下不预热。
 - **寿命拆分**：`SANDBOX_LIFETIME_SECONDS`（默认 86400）传给 `Sandbox.create(timeout=...)`；`SANDBOX_TIMEOUT_SECONDS` 只用于 ready/resume/connect；缓存命中会按 `lifetime/3` 节流调用 `renew()`。
 - **健康自愈**：缓存命中先探活，失败则 `close` 后重建；探活 30 秒节流。
 - **删除会话**：识别“记录已删除”的 `get_workspace` 调用，直接清理临时目录（临时会话同时 kill 沙箱）或 `sessions/<id>`，不再为了删文件创建沙箱。

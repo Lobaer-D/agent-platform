@@ -65,6 +65,7 @@ def build_workspace_manager(settings: Settings):
             host_cache_root=settings.sandbox_host_cache_root,
             ttl=settings.sandbox_ttl,
             lazy_create=settings.sandbox_lazy_create,
+            runtime_mode=settings.sandbox_runtime_mode,
             lifetime_seconds=settings.sandbox_lifetime_seconds,
             per_user_shared=settings.sandbox_isolation == "per_user",
             prewarm_enabled=settings.sandbox_prewarm_enabled,

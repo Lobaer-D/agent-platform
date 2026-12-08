@@ -12,6 +12,7 @@ import inspect
 import logging
 import os
 import posixpath
+import re
 import shutil
 import time
 from datetime import timedelta
@@ -22,7 +23,7 @@ from agentscope.app.workspace_manager import (
     OpenSandboxWorkspaceManager,
 )
 from agentscope.tool import BackendBase, ExecResult
-from agentscope.workspace import OpenSandboxWorkspace
+from agentscope.workspace import OpenSandboxBackend, OpenSandboxWorkspace
 from agentscope.workspace._opensandbox._constants import (
     METADATA_WORKSPACE_ID_KEY,
     SANDBOX_WORKDIR,
@@ -63,6 +64,25 @@ def mounted_cache_volume_name(user_id: str, workspace_id: str) -> str:
         f"cache:{user_id}:{workspace_id}".encode("utf-8")
     ).hexdigest()
     return f"cache-{digest[:32]}"
+
+
+_METADATA_VALUE_RE = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,61}[A-Za-z0-9])?"
+)
+
+
+def sandbox_metadata_workspace_id(workspace_id: str) -> str:
+    """Return a metadata-safe workspace id.
+
+    OpenSandbox metadata values must start and end with an
+    alphanumeric character, so the shared per-user workspace id
+    ``_shared`` is rejected. Encode only invalid ids; valid ids keep
+    their historical value so existing sandboxes remain attachable.
+    """
+    if _METADATA_VALUE_RE.fullmatch(workspace_id):
+        return workspace_id
+    digest = hashlib.sha256(workspace_id.encode("utf-8")).hexdigest()
+    return f"ws-{digest[:32]}"
 
 
 class LazyOpenSandboxBackend(BackendBase):
@@ -120,6 +140,12 @@ class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
         cache_host_path: str = "",
         local_dir: str = "",
         local_user_root: str = "",
+        # ``hybrid`` mode: mount the user root at the same absolute path
+        # the backend uses and run tools with the backend's workdir, so
+        # no path translation is needed between local and sandbox.
+        mount_path: str = "",
+        sandbox_workdir: str = "",
+        find_metadata: dict[str, str] | None = None,
         lifetime_seconds: int = 86400,
         admission: SandboxAdmission | None = None,
         lease: SandboxLease | None = None,
@@ -151,7 +177,15 @@ class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
         self.cache_subpath = cache_subpath
         self.cache_mount_path = cache_mount_path
         self.cache_host_path = cache_host_path
-        self.workdir = posixpath.join(SANDBOX_WORKDIR, workspace_subpath)
+        self.mount_path = mount_path or MOUNT_PATH
+        self.workdir = (
+            sandbox_workdir
+            or posixpath.join(SANDBOX_WORKDIR, workspace_subpath)
+        )
+        # Restrict reattachment to sandboxes created by the same runtime
+        # model. ``full`` keeps the upstream filter for backward
+        # compatibility with sandboxes created before this switch.
+        self.find_metadata = dict(find_metadata or {})
 
     def set_assignment_store(self, store: "SandboxAssignmentStore") -> None:
         """Attach the runtime-state repository used by this workspace."""
@@ -182,7 +216,7 @@ class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
         volumes = [
             Volume(
                 name=mounted_volume_name(self.user_id, self.workspace_id),
-                mount_path=MOUNT_PATH,
+                mount_path=self.mount_path,
                 sub_path=sub_path,
                 read_only=False,
                 **backend,
@@ -228,7 +262,9 @@ class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
             "connection_config": self._connection_config(),
             "metadata": {
                 **self.sandbox_metadata,
-                METADATA_WORKSPACE_ID_KEY: self.workspace_id,
+                METADATA_WORKSPACE_ID_KEY: sandbox_metadata_workspace_id(
+                    self.workspace_id
+                ),
             },
             "timeout": timedelta(seconds=self.lifetime_seconds),
             "ready_timeout": timedelta(seconds=self.timeout_seconds),
@@ -243,6 +279,76 @@ class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
         if self.network_policy is not None:
             kwargs["network_policy"] = self.network_policy
         return await Sandbox.create(**kwargs)
+
+    async def _find_existing_sandbox(self):
+        """Find a sandbox created by this runtime model.
+
+        ``hybrid`` mode uses the same workspace id as ``full`` mode,
+        but mounts the volume at a different path. Matching on the
+        runtime marker prevents reattaching an incompatible sandbox
+        after switching modes.
+        """
+        if not self.find_metadata:
+            return await super()._find_existing_sandbox()
+
+        from opensandbox import SandboxManager
+        from opensandbox.models.sandboxes import SandboxFilter, SandboxState
+
+        manager = await SandboxManager.create(
+            connection_config=self._connection_config(),
+        )
+        sandbox_filter = SandboxFilter(
+            states=[SandboxState.RUNNING, SandboxState.PAUSED],
+            metadata={
+                METADATA_WORKSPACE_ID_KEY: sandbox_metadata_workspace_id(
+                    self.workspace_id
+                ),
+                **self.find_metadata,
+            },
+        )
+        try:
+            infos = await manager.list_sandbox_infos(sandbox_filter)
+        finally:
+            try:
+                await manager.close()
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "OpenSandbox manager close failed",
+                    exc_info=True,
+                )
+        candidates = infos.sandbox_infos
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: item.created_at, reverse=True)
+        return candidates[0]
+
+    async def _provision_backend(self) -> None:
+        """Provision the sandbox without starting the MCP gateway.
+
+        Unlike the upstream implementation, the backend is bound to the
+        workspace workdir (which equals the local path in ``hybrid``
+        mode) rather than the sandbox root.
+        """
+        existing = await self._find_existing_sandbox()
+        if existing is not None:
+            self._sandbox = await self._attach_existing_sandbox(existing)
+        else:
+            self._sandbox = await self._create_sandbox()
+        await self._wait_until_running()
+        self._backend = OpenSandboxBackend(self._sandbox, self.workdir)
+        # The Glob tool needs its helper inside the backend; images with
+        # a pre-baked AgentScope runtime already have it, a bare base
+        # image does not.
+        helper = self._glob_helper_path
+        if not await self._backend.file_exists(helper):
+            from agentscope.workspace._sandboxed_base import (
+                _read_glob_helper_bytes,
+            )
+
+            await self._backend.write_file(
+                helper,
+                _read_glob_helper_bytes(),
+            )
 
     async def _attach_existing_sandbox(self, info):
         """Connect or resume with the short readiness budget.
@@ -287,58 +393,75 @@ class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
         return self._lazy_backend
 
     async def ensure_initialized(self) -> None:
-        """Provision the sandbox once, on the first real operation."""
+        """Provision the full sandbox (gateway + MCP + skills) once."""
         if self.is_alive:
             return
         async with self._init_lock:
             if self.is_alive:
                 return
-            lease_token = None
-            if self._lease is not None:
-                lease_token = await self._lease.acquire(self.workspace_id)
-            try:
-                if self._admission is not None:
-                    await self._admission.acquire(
-                        user_id=self.user_id,
-                        workspace_id=self.workspace_id,
-                    )
-                started = time.monotonic()
-                try:
-                    await self._set_assignment_state("creating")
-                    await self.initialize()
-                except Exception:
-                    sandbox_metrics.inc("sandbox.initialize.failure")
-                    await self._set_assignment_state("failed")
-                    raise
-                else:
-                    sandbox_metrics.inc("sandbox.initialize.success")
-                finally:
-                    sandbox_metrics.observe(
-                        "sandbox.initialize",
-                        time.monotonic() - started,
-                    )
-                    if self._admission is not None:
-                        await self._admission.release(self.workspace_id)
-                await self._set_assignment_state(
-                    "running",
-                    sandbox_id=self.sandbox_id,
-                    expires_at=utcnow()
-                    + timedelta(seconds=self.lifetime_seconds),
+            await self._provision(self.initialize)
+
+    async def ensure_sandbox(self) -> None:
+        """Provision a bare execution sandbox once.
+
+        Used by ``hybrid`` mode: no workspace layout, gateway, MCP or
+        skill setup. The caller only needs ``exec_shell`` / file I/O.
+        """
+        if self._sandbox is not None and self._backend is not None:
+            return
+        async with self._init_lock:
+            if self._sandbox is not None and self._backend is not None:
+                return
+            await self._provision(self._provision_backend)
+
+    async def _provision(self, provision) -> None:
+        """Run ``provision`` under lease, admission and metrics."""
+        lease_token = None
+        if self._lease is not None:
+            lease_token = await self._lease.acquire(self.workspace_id)
+        try:
+            if self._admission is not None:
+                await self._admission.acquire(
+                    user_id=self.user_id,
+                    workspace_id=self.workspace_id,
                 )
-                await self._renew_lifetime()
+            started = time.monotonic()
+            try:
+                await self._set_assignment_state("creating")
+                await provision()
+            except Exception:
+                sandbox_metrics.inc("sandbox.initialize.failure")
+                await self._set_assignment_state("failed")
+                raise
+            else:
+                sandbox_metrics.inc("sandbox.initialize.success")
             finally:
-                if lease_token is not None and self._lease is not None:
-                    await self._lease.release(
-                        self.workspace_id,
-                        lease_token,
-                    )
+                sandbox_metrics.observe(
+                    "sandbox.initialize",
+                    time.monotonic() - started,
+                )
+                if self._admission is not None:
+                    await self._admission.release(self.workspace_id)
+            await self._set_assignment_state(
+                "running",
+                sandbox_id=self.sandbox_id,
+                expires_at=utcnow()
+                + timedelta(seconds=self.lifetime_seconds),
+            )
+            await self._renew_lifetime()
+        finally:
+            if lease_token is not None and self._lease is not None:
+                await self._lease.release(
+                    self.workspace_id,
+                    lease_token,
+                )
 
     async def close(self) -> None:
         """Pause the sandbox and record the paused state."""
-        was_alive = self.is_alive
-        sandbox_id = self.sandbox_id if was_alive else None
+        had_sandbox = self._sandbox is not None
+        sandbox_id = self.sandbox_id if had_sandbox else None
         await super().close()
-        if was_alive:
+        if had_sandbox:
             sandbox_metrics.inc("sandbox.pause")
             # Keep the id: a paused sandbox still exists server-side and
             # can be resumed via metadata, so operators can find it.
@@ -372,7 +495,7 @@ class MountedOpenSandboxWorkspace(OpenSandboxWorkspace):
         the process cache still holds a handle. Throttled so a normal
         turn does not pay an extra RPC every time.
         """
-        if not self.is_alive or self._sandbox is None:
+        if self._sandbox is None or self._backend is None:
             return
         now = time.monotonic()
         if now - self._last_health_check < 30.0:
@@ -446,6 +569,7 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         host_cache_root: str = "",
         ttl: float = 3600.0,
         lazy_create: bool = True,
+        runtime_mode: Literal["full", "hybrid"] = "full",
         lifetime_seconds: int = 86400,
         per_user_shared: bool = False,
         prewarm_enabled: bool = True,
@@ -461,6 +585,13 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
             raise ValueError(
                 "sandbox_host_workspace_root is required for host mounts"
             )
+        if runtime_mode == "hybrid" and mount_mode != "pvc":
+            raise ValueError(
+                "SANDBOX_RUNTIME_MODE=hybrid requires "
+                "SANDBOX_MOUNT_MODE=pvc (path parity between backend "
+                "and sandbox)"
+            )
+        self._runtime_mode = runtime_mode
         self._workspace_root = workspace_root
         self._image_digest = image_digest
         self._image_rollout = image_rollout
@@ -538,6 +669,10 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         id is minted per session and the volume subpath is unknown
         until the session exists, so there is nothing safe to pre-build.
         """
+        if self._runtime_mode != "full":
+            # ``hybrid`` mode deliberately keeps the sandbox cold until
+            # the first builtin tool call; pre-warming would defeat it.
+            return
         if not self._prewarm_enabled or not self._per_user_shared:
             return
         if workspace_id != SHARED_WORKSPACE_ID:
@@ -673,9 +808,15 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         )
 
     def file_root(self, user_id: str) -> str:
+        if self._runtime_mode == "hybrid":
+            # File browsing stays in the backend process; the sandbox
+            # only executes tools.
+            return self.user_root_dir(user_id)
         return SANDBOX_WORKDIR
 
     def file_workspace_root(self, user_id: str, workspace_id: str) -> str:
+        if self._runtime_mode == "hybrid":
+            return self.workspace_dir(user_id, workspace_id)
         # ``workspaces/<user>`` is the volume subPath mounted at
         # ``/workspace``, so the user component must not be repeated here.
         return posixpath.join(
@@ -689,6 +830,12 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         path_value: str,
     ) -> bool:
         """Whether ``path_value`` stays inside the mounted user root."""
+        if self._runtime_mode == "hybrid":
+            return self._is_local_path_allowed(
+                user_id,
+                workspace_id,
+                path_value,
+            )
         try:
             if not isinstance(path_value, str) or "\x00" in path_value:
                 return False
@@ -701,6 +848,32 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
             root = self.file_root(user_id)
             return candidate == root or candidate.startswith(root + "/")
         except (TypeError, ValueError):
+            return False
+
+    def _is_local_path_allowed(
+        self,
+        user_id: str,
+        workspace_id: str,
+        path_value: str,
+    ) -> bool:
+        """Path guard for ``hybrid`` mode's backend-local file APIs."""
+        try:
+            if not isinstance(path_value, str) or "\x00" in path_value:
+                return False
+            user_root = os.path.realpath(self.user_root_dir(user_id))
+            workspace_root = os.path.realpath(
+                self.workspace_dir(user_id, workspace_id)
+            )
+            candidate = os.path.realpath(
+                path_value
+                if os.path.isabs(path_value)
+                else os.path.join(workspace_root, path_value)
+            )
+        except (TypeError, ValueError):
+            return False
+        try:
+            return os.path.commonpath([user_root, candidate]) == user_root
+        except ValueError:  # different drives on Windows
             return False
 
     async def get_workspace(
@@ -905,10 +1078,24 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         user_id: str,
         agent_id: str,
         initialize: bool | None = None,
-    ) -> MountedOpenSandboxWorkspace:
+    ):
+        # The deletion path asks for a bare handle: it must not create
+        # directories or provision anything before purging.
+        build_only = initialize is False
         # Drop the leading user component: ``workspaces/<user>`` is already
         # the mounted volume root, so the sandbox path starts at the space.
         subpath = "/".join(workspace_parts(user_id, workspace_id)[1:])
+        local_dir = (
+            self.workspace_dir(user_id, workspace_id)
+            if self._mount_mode == "pvc"
+            else ""
+        )
+        local_user_root = (
+            self.user_root_dir(user_id)
+            if self._mount_mode == "pvc"
+            else ""
+        )
+        hybrid = self._runtime_mode == "hybrid"
         workspace = MountedOpenSandboxWorkspace(
             user_id=user_id,
             workspace_subpath=subpath,
@@ -927,18 +1114,37 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
                 "agentscope.user.id": user_id,
                 "agentscope.agent.id": agent_id,
                 **self._sandbox_metadata,
+                **(
+                    {"agent_platform.runtime_mode": "hybrid"}
+                    if hybrid
+                    else {}
+                ),
             },
+            # ``hybrid`` mode only reattaches sandboxes it created;
+            # ``full`` keeps the upstream filter for old sandboxes.
+            find_metadata=(
+                {"agent_platform.runtime_mode": "hybrid"}
+                if hybrid
+                else None
+            ),
             resource=self._resource,
             entrypoint=self._entrypoint,
             network_policy=self._network_policy,
             extra_pip=self._extra_pip,
-            default_mcps=self._default_mcps,
-            skill_paths=self._skill_paths,
+            # The hybrid workspace owns MCPs and skills locally; the
+            # sandbox must never start a gateway or see seed templates.
+            default_mcps=None if hybrid else self._default_mcps,
+            skill_paths=None if hybrid else self._skill_paths,
             mount_mode=self._mount_mode,
             volume_name=self._volume_name,
             volume_subpath=posixpath.join(
                 self._volume_workspaces_subpath, user_id
             ),
+            # Path parity: mount the user volume at the same absolute
+            # path the backend sees and execute with the backend's
+            # workspace path as cwd.
+            mount_path=(local_user_root if hybrid else ""),
+            sandbox_workdir=(local_dir if hybrid else ""),
             host_path=(
                 f"{self._host_workspace_root}/{user_id}"
                 if self._mount_mode == "host"
@@ -958,16 +1164,8 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
             ),
             # In pvc mode the backend and the sandbox mount the same
             # named volume, so this path is the sandbox's workdir.
-            local_dir=(
-                self.workspace_dir(user_id, workspace_id)
-                if self._mount_mode == "pvc"
-                else ""
-            ),
-            local_user_root=(
-                self.user_root_dir(user_id)
-                if self._mount_mode == "pvc"
-                else ""
-            ),
+            local_dir=local_dir,
+            local_user_root=local_user_root,
         )
         if self._assignment_store is not None:
             workspace.set_assignment_store(self._assignment_store)
@@ -979,6 +1177,31 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
                 sandbox_id=None,
                 expires_at=None,
             )
+        if hybrid:
+            from .hybrid import HybridOpenSandboxWorkspace
+
+            hybrid_workspace = HybridOpenSandboxWorkspace(
+                workdir=(
+                    local_dir
+                    or os.path.join(
+                        self._workspace_root,
+                        *workspace_parts(user_id, workspace_id),
+                    )
+                ),
+                local_user_root=local_user_root,
+                workspace_id=workspace_id,
+                sandbox=workspace,
+            )
+            if not build_only:
+                # Local MCP/skill setup is fast and must happen before
+                # the first turn; the sandbox stays cold.
+                await hybrid_workspace.initialize()
+            if initialize is None:
+                initialize = not self._lazy_create
+            if initialize:
+                await workspace.ensure_sandbox()
+            return hybrid_workspace
+
         if initialize is None:
             initialize = not self._lazy_create
         if initialize:
@@ -1011,7 +1234,11 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         try:
             infos = await manager.list_sandbox_infos(
                 SandboxFilter(
-                    metadata={METADATA_WORKSPACE_ID_KEY: workspace_id},
+                    metadata={
+                        METADATA_WORKSPACE_ID_KEY: (
+                            sandbox_metadata_workspace_id(workspace_id)
+                        )
+                    },
                 )
             )
             for info in infos.sandbox_infos:

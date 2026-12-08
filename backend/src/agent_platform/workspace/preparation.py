@@ -527,7 +527,14 @@ class WorkspacePreparer:
                     "ensure_initialized",
                     None,
                 )
-                if ensure_initialized is not None:
+                # ``local_first`` (WeKnora mode) applies presets in the
+                # backend process; the sandbox is created only when a
+                # builtin tool actually runs.
+                if ensure_initialized is not None and not getattr(
+                    workspace,
+                    "local_first",
+                    False,
+                ):
                     # A sandboxed preset with no MCPs or skills needs
                     # nothing from the sandbox. Leaving the workspace
                     # cold is what makes "create on first sandbox
