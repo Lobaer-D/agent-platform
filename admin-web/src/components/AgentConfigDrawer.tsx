@@ -319,12 +319,35 @@ export function AgentConfigDrawer({
     const type = providerOf(credentialId);
     if (!credentialId || !model || !type) return null;
     const card = models[type]?.find((m) => m.name === model);
+    const previous =
+      prefix === 'chat'
+        ? preset.chat_model_config
+        : preset.fallback_chat_model_config;
+    // Keep unrelated parameters only while the model is unchanged; a new
+    // model must not inherit the previous model's parameter set.
+    const unchanged =
+      previous?.credential_id === credentialId && previous?.model === model;
+    const parameters: Record<string, unknown> = unchanged
+      ? { ...(previous?.parameters ?? {}) }
+      : {};
+    // An unknown card (models failed to load) must not delete a saved
+    // thinking_enable; only an explicitly unsupported card strips it.
+    if (card) {
+      if (!supportsThinking(card)) {
+        delete parameters.thinking_enable;
+      } else {
+        const choice = values[`${prefix}_thinking`];
+        if (choice === 'on') parameters.thinking_enable = true;
+        else if (choice === 'off') parameters.thinking_enable = false;
+        else delete parameters.thinking_enable;
+      }
+    }
     return {
       type,
       credential_id: credentialId,
       model,
       model_class: card?.model_class ?? '',
-      parameters: {},
+      parameters,
     };
   };
 
