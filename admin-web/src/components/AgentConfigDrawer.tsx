@@ -83,6 +83,40 @@ interface ModelCard {
   name: string;
   label: string;
   model_class: string;
+  output_types?: string[];
+  parameter_schema?: {
+    properties?: Record<string, unknown>;
+  };
+}
+
+type ThinkingMode = 'default' | 'on' | 'off';
+
+const THINKING_OUTPUT_TYPE = 'application/x-thinking';
+
+const THINKING_OPTIONS: { value: ThinkingMode; label: string }[] = [
+  { value: 'default', label: '跟随模型默认' },
+  { value: 'on', label: '开启' },
+  { value: 'off', label: '关闭' },
+];
+
+/**
+ * A model is thinking-capable when its card exposes the thinking_enable
+ * parameter, or declares the thinking output type. Cards that fail to load
+ * (undefined) are treated as unknown, not as unsupported.
+ */
+function supportsThinking(card: ModelCard | undefined): boolean {
+  if (!card) return false;
+  if (card.parameter_schema?.properties?.thinking_enable) return true;
+  return card.output_types?.includes(THINKING_OUTPUT_TYPE) ?? false;
+}
+
+function thinkingModeOf(
+  config: ModelConfig | null | undefined,
+): ThinkingMode {
+  const value = config?.parameters?.thinking_enable;
+  if (value === true) return 'on';
+  if (value === false) return 'off';
+  return 'default';
 }
 
 interface KnowledgeBase {
@@ -126,8 +160,10 @@ function formFields(preset: Preset) {
   return {
     chat_credential_id: chat?.credential_id,
     chat_model: chat?.model,
+    chat_thinking: thinkingModeOf(chat),
     fallback_credential_id: fallback?.credential_id,
     fallback_model: fallback?.model,
+    fallback_thinking: thinkingModeOf(fallback),
     tts_credential_id: tts?.credential_id,
     tts_type: tts?.type,
     tts_model: tts?.model,
@@ -175,9 +211,24 @@ export function AgentConfigDrawer({
   const asrCredentialId = Form.useWatch('asr_credential_id', form);
   const realtimeCredentialId = Form.useWatch('realtime_credential_id', form);
   const ttsModelName = Form.useWatch('tts_model', form);
+  const chatModelName = Form.useWatch('chat_model', form);
+  const fallbackModelName = Form.useWatch('fallback_model', form);
 
   const providerOf = (credentialId?: string) =>
     credentials.find((c) => c.id === credentialId)?.data.type;
+
+  const modelCard = (credentialId?: string, modelName?: string) => {
+    const provider = providerOf(credentialId);
+    if (!provider || !modelName) return undefined;
+    return (models[provider] ?? []).find((model) => model.name === modelName);
+  };
+
+  const chatSupportsThinking = supportsThinking(
+    modelCard(chatCredentialId, chatModelName),
+  );
+  const fallbackSupportsThinking = supportsThinking(
+    modelCard(fallbackCredentialId, fallbackModelName),
+  );
 
   const ensureModels = async (provider?: string) => {
     if (!provider || models[provider]) return;
@@ -268,12 +319,35 @@ export function AgentConfigDrawer({
     const type = providerOf(credentialId);
     if (!credentialId || !model || !type) return null;
     const card = models[type]?.find((m) => m.name === model);
+    const previous =
+      prefix === 'chat'
+        ? preset.chat_model_config
+        : preset.fallback_chat_model_config;
+    // Keep unrelated parameters only while the model is unchanged; a new
+    // model must not inherit the previous model's parameter set.
+    const unchanged =
+      previous?.credential_id === credentialId && previous?.model === model;
+    const parameters: Record<string, unknown> = unchanged
+      ? { ...(previous?.parameters ?? {}) }
+      : {};
+    // An unknown card (models failed to load) must not delete a saved
+    // thinking_enable; only an explicitly unsupported card strips it.
+    if (card) {
+      if (!supportsThinking(card)) {
+        delete parameters.thinking_enable;
+      } else {
+        const choice = values[`${prefix}_thinking`];
+        if (choice === 'on') parameters.thinking_enable = true;
+        else if (choice === 'off') parameters.thinking_enable = false;
+        else delete parameters.thinking_enable;
+      }
+    }
     return {
       type,
       credential_id: credentialId,
       model,
       model_class: card?.model_class ?? '',
-      parameters: {},
+      parameters,
     };
   };
 
@@ -536,8 +610,20 @@ export function AgentConfigDrawer({
                     <Select
                       showSearch
                       options={modelOptions(chatCredentialId)}
+                      onChange={() =>
+                        form.setFieldValue('chat_thinking', 'default')
+                      }
                     />
                   </Form.Item>
+                  {chatSupportsThinking && (
+                    <Form.Item
+                      name="chat_thinking"
+                      label="思考模式"
+                      tooltip="控制模型是否启用深度思考；跟随模型默认时不写入参数。"
+                    >
+                      <Select options={THINKING_OPTIONS} />
+                    </Form.Item>
+                  )}
                   <Form.Item name="fallback_credential_id" label="备用凭据（可选）">
                     <Select
                       allowClear
@@ -552,8 +638,20 @@ export function AgentConfigDrawer({
                       showSearch
                       allowClear
                       options={modelOptions(fallbackCredentialId)}
+                      onChange={() =>
+                        form.setFieldValue('fallback_thinking', 'default')
+                      }
                     />
                   </Form.Item>
+                  {fallbackSupportsThinking && (
+                    <Form.Item
+                      name="fallback_thinking"
+                      label="思考模式"
+                      tooltip="控制模型是否启用深度思考；跟随模型默认时不写入参数。"
+                    >
+                      <Select options={THINKING_OPTIONS} />
+                    </Form.Item>
+                  )}
                 </>
               ),
             },
