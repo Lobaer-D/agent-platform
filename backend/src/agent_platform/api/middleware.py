@@ -173,6 +173,25 @@ async def _read_session_patch(receive):
     return allowed, replay
 
 
+def _is_download_token_request(scope: dict, method: str, path: str) -> bool:
+    """Browser navigations authenticate with a download token, not a JWT.
+
+    ``GET /workspace/files`` accepts ``token`` in the query string so the
+    browser can save the response directly. The token is signed by the
+    workspace service and verified by the route; it is not a bearer JWT.
+    """
+    if method != "GET" or path != "/workspace/files":
+        return False
+    headers = {key.lower() for key, _ in scope.get("headers") or []}
+    if b"authorization" in headers:
+        return False
+    query = parse_qs(
+        scope.get("query_string", b"").decode("latin-1"),
+        keep_blank_values=True,
+    )
+    return bool((query.get("token") or [""])[0])
+
+
 def _extract_token(scope: dict) -> str | None:
     headers = dict(scope.get("headers") or [])
     raw = headers.get(b"authorization")
@@ -264,6 +283,7 @@ class AuthMiddleware:
             method == "OPTIONS"
             or _is_public(path, method)
             or _is_spa_navigation(scope, path, method)
+            or _is_download_token_request(scope, method, path)
         ):
             if path == "/health":
                 # AgentScope's health route declares get_current_user_id as

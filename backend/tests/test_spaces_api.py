@@ -569,3 +569,39 @@ async def test_space_create_rename_delete_are_audited(client, app):
     assert len(rows) == 1
     assert rows[0].detail["agent_id"] == agent_id
     assert rows[0].detail["name"] == "改名后"
+
+
+async def test_workspace_download_token_authenticates_without_bearer(
+    client, app
+):
+    _, token, _, agent_id = await _setup(client, app)
+    created = (await _create_session(client, token, agent_id)).json()
+    params = {"agent_id": agent_id, "session_id": created["session_id"]}
+    root = await client.get(
+        "/workspace/directories", headers=auth(token), params=params
+    )
+    assert root.status_code == 200, root.text
+    target = Path(root.json()["path"]) / "report.html"
+    target.write_text("<h1>ok</h1>", encoding="utf-8")
+
+    minted = await client.post(
+        "/workspace/files/download-token",
+        headers=auth(token),
+        params={**params, "path": str(target)},
+    )
+    assert minted.status_code == 200, minted.text
+
+    # A browser navigation carries no Authorization header: the signed
+    # token in the query string is the credential.
+    download = await client.get(
+        "/workspace/files",
+        params={
+            **params,
+            "path": str(target),
+            "download": "true",
+            "token": minted.json()["token"],
+        },
+    )
+    assert download.status_code == 200, download.text
+    assert download.text == "<h1>ok</h1>"
+    assert "attachment" in download.headers["content-disposition"]
