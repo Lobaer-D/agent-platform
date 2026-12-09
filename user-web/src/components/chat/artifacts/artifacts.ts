@@ -17,9 +17,15 @@ export function workspaceChildPath(directory: string, name: string): string {
 	return `${directory}${directory.endsWith(separator) ? '' : separator}${name}`;
 }
 
+/** Display-abbreviated paths (``/a/.../file``) are not real artifacts. */
+function hasEllipsisSegment(path: string): boolean {
+	return path.split(/[/\\]/).some((part) => part === '...' || part.includes('…'));
+}
+
 function isAbsoluteFilePath(path: string): boolean {
 	return (
 		!path.includes('\0') &&
+		!hasEllipsisSegment(path) &&
 		(path.startsWith('/') ||
 			/^[a-z]:[\\/]/i.test(path) ||
 			/^\\\\[^\\]+\\[^\\]+(?:\\|$)/.test(path))
