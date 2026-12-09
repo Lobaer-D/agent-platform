@@ -111,6 +111,11 @@ export interface TraceOperations {
   truncated: boolean;
 }
 
+export interface TraceLangfuseLink {
+  enabled: boolean;
+  url: string | null;
+}
+
 export interface TraceSessionQuery {
   user_id: string;
   agent_id?: string;
@@ -163,6 +168,16 @@ export async function fetchTraceSummary(
   const { data } = await api.get<TraceSummary>(
     `/api/admin/traces/sessions/${sessionId}/summary`,
     { params },
+  );
+  return data;
+}
+
+export async function fetchLangfuseLink(
+  sessionId: string,
+): Promise<TraceLangfuseLink> {
+  const { data } = await api.get<TraceLangfuseLink>(
+    '/api/admin/traces/langfuse-link',
+    { params: { session_id: sessionId } },
   );
   return data;
 }

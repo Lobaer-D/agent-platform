@@ -9,12 +9,22 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ..security.audit import write_audit
 from ..security.auth import require_admin
+from .langfuse import build_trace_url
 
 router = APIRouter(
     prefix="/api/admin/traces",
     tags=["admin-traces"],
     dependencies=[Depends(require_admin)],
 )
+
+
+@router.get("/langfuse-link")
+async def langfuse_link(
+    request: Request,
+    session_id: str = Query(...),
+) -> dict:
+    url = build_trace_url(request.app.state.settings, session_id)
+    return {"enabled": url is not None, "url": url}
 
 
 @router.get("/sessions")

@@ -21,10 +21,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
 import {
+  fetchLangfuseLink,
   fetchTraceMessages,
   fetchTraceOperations,
   fetchTraceSessions,
   fetchTraceSummary,
+  type TraceLangfuseLink,
   type TraceMessage,
   type TraceOperations,
   type TraceScope,
@@ -74,6 +76,9 @@ export function TracesPage() {
   const [hasMore, setHasMore] = useState(false);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [summary, setSummary] = useState<TraceSummary | null>(null);
+  const [langfuseLink, setLangfuseLink] = useState<TraceLangfuseLink | null>(
+    null,
+  );
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
 
@@ -208,13 +213,14 @@ export function TracesPage() {
     setSelected(row);
     setMessages([]);
     setSummary(null);
+    setLangfuseLink(null);
     setHasMore(false);
     setNextBefore(null);
     setLoadingDetail(true);
     setLoadingOlder(false);
     if (activeTab === 'operations') void loadOperations(row);
     try {
-      const [messagePage, summaryData] = await Promise.all([
+      const [messagePage, summaryData, linkData] = await Promise.all([
         fetchTraceMessages(row.session_id, {
           user_id: row.user_id,
           agent_id: row.agent_id,
@@ -224,6 +230,7 @@ export function TracesPage() {
           user_id: row.user_id,
           agent_id: row.agent_id,
         }),
+        fetchLangfuseLink(row.session_id).catch(() => null),
       ]);
       if (request !== detailRequest.current) return;
       if (selectedRef.current?.session_id !== row.session_id) return;
@@ -231,6 +238,7 @@ export function TracesPage() {
       setHasMore(messagePage.has_more);
       setNextBefore(messagePage.next_before);
       setSummary(summaryData);
+      setLangfuseLink(linkData);
     } catch (error) {
       if (request !== detailRequest.current) return;
       if (selectedRef.current?.session_id !== row.session_id) return;
@@ -452,6 +460,20 @@ export function TracesPage() {
                             },
                           ]}
                         />
+                        {langfuseLink?.enabled && langfuseLink.url && (
+                          <Button
+                            style={{ marginTop: 16 }}
+                            onClick={() =>
+                              window.open(
+                                langfuseLink.url!,
+                                '_blank',
+                                'noopener',
+                              )
+                            }
+                          >
+                            在 Langfuse 查看链路
+                          </Button>
+                        )}
                         {summary.tools.length > 0 && (
                           <Table
                             style={{ marginTop: 16 }}

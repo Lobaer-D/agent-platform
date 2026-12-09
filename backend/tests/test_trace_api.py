@@ -158,6 +158,42 @@ async def test_non_admin_cannot_read_traces(client, app):
     assert response.status_code == 403
 
 
+async def test_langfuse_link_disabled_by_default(client, app):
+    token = await login(client)
+    resp = await client.get(
+        "/api/admin/traces/langfuse-link",
+        headers=auth(token),
+        params={"session_id": "s" * 32},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"enabled": False, "url": None}
+
+
+async def test_langfuse_link_reports_url_when_enabled(
+    client, app, monkeypatch
+):
+    token = await login(client)
+    url = "https://langfuse.example/project/p/traces?sessionId=s"
+    monkeypatch.setattr(
+        "agent_platform.trace.api.build_trace_url",
+        lambda settings, session_id: url,
+    )
+
+    resp = await client.get(
+        "/api/admin/traces/langfuse-link",
+        headers=auth(token),
+        params={"session_id": "s" * 32},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"enabled": True, "url": url}
+
+    anonymous = await client.get(
+        "/api/admin/traces/langfuse-link",
+        params={"session_id": "s" * 32},
+    )
+    assert anonymous.status_code == 401
+
+
 async def test_other_users_session_is_not_readable(client, app):
     token, user_id, agent_id = await _setup(client, app, "traceuser5")
     other_user_id = "o" * 32
