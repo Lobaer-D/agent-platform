@@ -2,7 +2,7 @@
 
 > 适用版本：Phase 1（本机 Docker + pvc 模式）
 > 更新时间：2026-12-07
-> 关联文档：[沙箱接入方案](opensandbox-integration-plan.md)、[存储与数据卷](storage-and-volumes.md)、[Phase 2/3 方案](opensandbox-phase2-phase3-plan.md)、[快速启动方案](opensandbox-fast-start-plan.md)
+> 关联文档：[使用说明](../使用说明.md)、[存储与数据卷](storage-and-volumes.md)
 
 ## 1. 当前运行状态
 
@@ -395,5 +395,4 @@ uv pip install --python /usr/local/bin/python3 requests
 | `backend/src/agent_platform/workspace/sandbox/workspace.py` | 沙箱工作区与 Manager |
 | `backend/src/agent_platform/workspace/sandbox/hybrid.py` | `hybrid` 模式：本地 MCP/技能 + 懒加载执行沙箱 |
 | `backend/src/agent_platform/workspace/preparation.py` | 首次访问时应用预设 MCP/技能 |
-| `docs/operations/opensandbox-integration-plan.md` | 接入方案与阶段规划 |
-| `docs/operations/opensandbox-fast-start-plan.md` | 沙箱快速启动方案 |
+| `docs/使用说明.md` | 从部署到运维的完整使用说明 |

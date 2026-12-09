@@ -2,6 +2,9 @@
 
 基于 AgentScope 2.0 的企业内部智能体平台骨架。
 
+从零部署、管理端配置、用户指南与运维排障，见
+[docs/使用说明.md](docs/使用说明.md)。
+
 ## 组成
 
 - `backend/`：FastAPI 主应用，复用 `agentscope.app.create_app()`，提供 JWT 认证、用户/分配/统计/审计 API
@@ -139,11 +142,7 @@ docker compose exec backend python scripts/verify_opensandbox.py
 MCP/npm/pip 缓存与预设技能都按用户共享：技能解压一次，各会话只建硬链接。
 
 完整配置、镜像源、数据迁移与排障见
-[docs/operations/opensandbox-sandbox-usage.md](docs/operations/opensandbox-sandbox-usage.md)；
-Phase 2/3（用户自选、远程沙箱、自制镜像）规划见
-[docs/operations/opensandbox-phase2-phase3-plan.md](docs/operations/opensandbox-phase2-phase3-plan.md)；
-沙箱快速启动（预热、共享沙箱、MCP 预装）方案见
-[docs/operations/opensandbox-fast-start-plan.md](docs/operations/opensandbox-fast-start-plan.md)。
+[docs/operations/opensandbox-sandbox-usage.md](docs/operations/opensandbox-sandbox-usage.md)。
 
 ### 6. 链路追踪（Langfuse，可选）
 
@@ -251,5 +250,5 @@ admin-web/    管理端
 user-web/     用户端
 docker/       镜像构建与 nginx 配置
 scripts/      一键构建 / 启动 / 停止 / 日志脚本
-docs/         设计文档与实施计划
+docs/         使用说明与运维文档
 ```
