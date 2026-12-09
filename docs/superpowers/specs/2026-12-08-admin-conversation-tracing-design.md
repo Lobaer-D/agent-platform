@@ -458,18 +458,20 @@ LANGFUSE_ENVIRONMENT=production
 
 新增 `backend/src/agent_platform/trace/langfuse.py`：
 
-- `setup_langfuse(settings) -> BundledExporter | None`
-  - 未启用或缺 key：返回 `None`，不创建 `TracerProvider`。
-  - 启用：创建 `TracerProvider(resource=Resource({SERVICE_NAME: "agent-platform"}))`，挂 `BatchSpanProcessor`，导出到 `{LANGFUSE_HOST}/api/public/otel/v1/traces`，使用 Basic Auth（`base64(public_key:secret_key)`）。
+- `setup_langfuse(settings) -> LangfuseRuntime | None`
+  - 未启用或缺 public/secret key：记录 warning 并返回 `None`，不创建 `TracerProvider`，应用启动继续。
+  - 启用：创建 `TracerProvider(resource=Resource({SERVICE_NAME: "agent-platform", "deployment.environment": ...}))`，挂 `BatchSpanProcessor`，导出到 `{LANGFUSE_HOST}/api/public/otel/v1/traces`，使用 Basic Auth（`base64(public_key:secret_key)`）。
   - 设置 `trace.set_tracer_provider(provider)`。
-  - 返回对象包含 `shutdown()`，在 lifespan 退出时调用以 flush。
-- `extra_agent_middlewares` 工厂中，启用时追加：
-  1. `PlatformTracingMiddleware(user_id, agent_id, session_id)`：开启一个父 span，设置 `langfuse.user.id`、`langfuse.session.id`、`langfuse.trace.name`、`langfuse.trace.metadata.agent_id` 等属性，再委托后续中间件。
-  2. `TracingMiddleware()`：AgentScope 自带，产生 reply / model call / tool 执行 spans。
-- 中间件顺序：`PlatformTracingMiddleware` 在 `TracingMiddleware` 之前，保证父 span 包裹子 span。
-- 未启用时两者都不挂载，工厂行为与现在一致。
+  - 返回 `LangfuseRuntime`（持有 provider），其 `shutdown()` 在 AgentScope lifespan 退出后（含启动失败与异常退出的 finally 路径）恰好调用一次，用于 flush 剩余 spans。
+- `extra_agent_middlewares` 工厂中，启用时按以下顺序追加（即实际执行顺序）：
+  1. 既有的沙箱保活中间件 `SandboxKeepaliveMiddleware`（工作区支持时挂载，保持原位置）。
+  2. `PlatformTracingMiddleware(user_id, agent_id, session_id)`：开启名为 `agent.reply` 的父 span，设置属性 `langfuse.user.id`、`langfuse.session.id`、`langfuse.trace.name`（`session:<session_id>`）、`langfuse.trace.metadata.agent_id`，再委托后续中间件。
+  3. `TracingMiddleware()`：AgentScope 自带，产生 reply / model call / tool 执行 spans。
+- 父 span 先于子 span：`PlatformTracingMiddleware` 位于 `TracingMiddleware` 之前，保证子 span 挂在父 span 下。
+- `PlatformTracingMiddleware` 只放 id 维度（用户、会话、智能体），不发送消息正文、thinking、工具输入输出等任何内容；链路内容完全由 AgentScope 的内置 spans 产生。
+- 未启用时上述 Langfuse 中间件都不挂载，不创建 provider/exporter，不发起任何网络请求；工厂行为与 Phase 1/2 完全一致。
 
-Langfuse 属性名以 Langfuse 当前 OpenTelemetry 文档为准；AgentScope 已设置 `gen_ai.conversation.id`（会话 id），`PlatformTracingMiddleware` 主要负责补充用户与智能体维度。若文档要求不同属性名，在实现时调整，不影响整体设计。
+属性名取自 Langfuse 当前的 OpenTelemetry 文档；AgentScope 已设置 `gen_ai.conversation.id`（会话 id），`PlatformTracingMiddleware` 仅补充用户、会话、智能体维度。
 
 ### 12.3 Docker Compose
 
@@ -477,20 +479,24 @@ Langfuse 属性名以 Langfuse 当前 OpenTelemetry 文档为准；AgentScope �
 
 ```yaml
 services:
+  langfuse-db-init:
+    profiles: ["langfuse"]
+    ...
   langfuse-web:
     profiles: ["langfuse"]
     ...
   langfuse-worker:
     profiles: ["langfuse"]
     ...
-  clickhouse:
+  langfuse-clickhouse:
     profiles: ["langfuse"]
     ...
-  minio:
+  langfuse-minio:
     profiles: ["langfuse"]
     ...
 ```
 
+- profile 内共 5 个服务：`langfuse-web`、`langfuse-worker`、`langfuse-clickhouse`、`langfuse-minio`，以及一次性 `langfuse-db-init`（幂等创建数据库后退出）。
 - 启动方式：
 
 ```bash
@@ -498,11 +504,14 @@ LANGFUSE_ENABLED=true docker compose --profile langfuse up -d
 ```
 
 - 不启用 profile 时，现有 `docker compose up -d` 行为不变。
-- Postgres：复用平台 Postgres，使用独立数据库 `langfuse`；通过一次性初始化服务或已有的初始化脚本创建数据库（需幂等）。
-- Redis：复用平台 Redis，使用独立 db 编号。
-- MinIO：新增容器与 volume，仅 profile 内使用。
+- Postgres：复用平台 Postgres，使用独立数据库 `langfuse`（`LANGFUSE_DB_NAME` 可覆盖）；由一次性服务 `langfuse-db-init` 幂等执行 `CREATE DATABASE ... TEMPLATE template0`。
+- Redis：复用平台 Redis，使用 db 1（`REDIS_CONNECTION_STRING=redis://redis:6379/1`）。
+- MinIO：新增容器与 volume，仅 profile 内使用；宿主端口 `9100`（S3 API）与 `9101`（console）。
+- ClickHouse、MinIO 数据使用命名卷持久化；`langfuse-web` 对外暴露 `LANGFUSE_WEB_PORT`（默认 `3000`）。
+- 生产环境必须替换默认的 `LANGFUSE_SALT`、`LANGFUSE_ENCRYPTION_KEY`、`LANGFUSE_NEXTAUTH_SECRET`（分别注入容器内的 `SALT`、`ENCRYPTION_KEY`、`NEXTAUTH_SECRET`），并同步设置 `LANGFUSE_NEXTAUTH_URL`。
 - `.env.example` 增加上述配置及说明；`docker-compose.yml` 中后端服务传入 Langfuse 相关环境变量。
 - 若复用平台 Postgres/Redis 在 Langfuse 版本升级时过于脆弱，允许在 profile 内改用 Langfuse 专用 Postgres/Redis；该选择不改变平台其他部分。
+- 已验证：`docker compose config -q` 与 `docker compose --profile langfuse config -q` 均通过（仅配置校验）；Langfuse 栈的运行时端到端联调尚未执行。
 
 ### 12.4 降级
 
@@ -618,7 +627,9 @@ Phase 1 不依赖 Phase 2/3，可独立交付。每个阶段对应独立的实�
 - **在线会话统计**：`message_count` 等字段在列表页为空，需要打开 summary 才计算，避免列表扫描大量 JSON。
 - **删除时的并发回复**：快照以读取时刻为准，不等待聊天运行锁；若删除时仍有回复进行中，最后几条消息可能不在快照中。
 - **全文检索**：本期不做，只有用户/智能体/时间/会话 id 过滤。
-- **Langfuse 跳转**：默认模板依赖 Langfuse UI 的 URL 结构；不同版本可通过 `LANGFUSE_TRACE_URL_TEMPLATE` 覆盖。
+- **Langfuse 跳转**：默认模板依赖 Langfuse UI 的 URL 结构；不同版本可通过 `LANGFUSE_TRACE_URL_TEMPLATE` 覆盖。可用的跳转链接还要求配置 `LANGFUSE_PUBLIC_URL` 与 `LANGFUSE_PROJECT_ID`。
+- **Langfuse 链路范围**：链路只覆盖开启开关后新产生的调用；历史会话与历史消息不会补导到 Langfuse，对无 trace 的旧会话点击跳转可能打开空结果。
+- **Langfuse 版本升级**：自托管栈依赖 Langfuse 镜像的 compose 变量（ClickHouse、MinIO/S3、Redis、NextAuth 等），升级 Langfuse SDK 或镜像版本时可能需要同步调整 `docker-compose.yml` 与 `.env`；升级前应重新执行 `docker compose config -q` 校验。
 - **附件**：只显示占位，不提供下载。
 
 ## 18. 验收清单
