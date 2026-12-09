@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..db.models import AgentAssignment, AuditLog, TraceSession
@@ -413,16 +413,33 @@ class TraceService:
             .order_by(AuditLog.created_at)
             .limit(501)
         )
+        exact_count_stmt = (
+            select(func.count())
+            .select_from(AuditLog)
+            .where(AuditLog.session_id == session_id)
+        )
+        window_count_stmt = (
+            select(func.count())
+            .select_from(AuditLog)
+            .where(
+                AuditLog.session_id.is_(None),
+                AuditLog.user_id == user_id,
+                AuditLog.created_at >= window_start,
+                AuditLog.created_at <= window_end,
+            )
+        )
         async with self._session_factory() as db:
             exact = (await db.execute(exact_stmt)).scalars().all()
             windowed = (await db.execute(window_stmt)).scalars().all()
+            exact_count = int(await db.scalar(exact_count_stmt) or 0)
+            window_count = int(await db.scalar(window_count_stmt) or 0)
         items = [
             _operation_item(row, "session") for row in exact
         ] + [
             _operation_item(row, "time_window") for row in windowed
         ]
         items.sort(key=lambda item: item["created_at"])
-        total = len(items)
+        total = exact_count + window_count
         return {
             "items": items[:500],
             "total": total,
