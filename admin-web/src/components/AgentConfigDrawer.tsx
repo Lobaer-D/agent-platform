@@ -83,6 +83,40 @@ interface ModelCard {
   name: string;
   label: string;
   model_class: string;
+  output_types?: string[];
+  parameter_schema?: {
+    properties?: Record<string, unknown>;
+  };
+}
+
+type ThinkingMode = 'default' | 'on' | 'off';
+
+const THINKING_OUTPUT_TYPE = 'application/x-thinking';
+
+const THINKING_OPTIONS: { value: ThinkingMode; label: string }[] = [
+  { value: 'default', label: '跟随模型默认' },
+  { value: 'on', label: '开启' },
+  { value: 'off', label: '关闭' },
+];
+
+/**
+ * A model is thinking-capable when its card exposes the thinking_enable
+ * parameter, or declares the thinking output type. Cards that fail to load
+ * (undefined) are treated as unknown, not as unsupported.
+ */
+function supportsThinking(card: ModelCard | undefined): boolean {
+  if (!card) return false;
+  if (card.parameter_schema?.properties?.thinking_enable) return true;
+  return card.output_types?.includes(THINKING_OUTPUT_TYPE) ?? false;
+}
+
+function thinkingModeOf(
+  config: ModelConfig | null | undefined,
+): ThinkingMode {
+  const value = config?.parameters?.thinking_enable;
+  if (value === true) return 'on';
+  if (value === false) return 'off';
+  return 'default';
 }
 
 interface KnowledgeBase {
@@ -126,8 +160,10 @@ function formFields(preset: Preset) {
   return {
     chat_credential_id: chat?.credential_id,
     chat_model: chat?.model,
+    chat_thinking: thinkingModeOf(chat),
     fallback_credential_id: fallback?.credential_id,
     fallback_model: fallback?.model,
+    fallback_thinking: thinkingModeOf(fallback),
     tts_credential_id: tts?.credential_id,
     tts_type: tts?.type,
     tts_model: tts?.model,
