@@ -103,7 +103,7 @@ docker build -f sandbox.Dockerfile -t agent-platform-sandbox:latest .
   `pypdf`、`pdfplumber`
 - Web/数据：`requests`、`httpx`、`beautifulsoup4`、`lxml`、`pyyaml`、`jinja2`
 - 数据库：`sqlalchemy`、`pymysql`、`psycopg2-binary`、`redis`、`pymongo`
-- 空间数据：`shapely`、`pyproj`、`geopandas`
+- 空间数据/插值：`shapely`、`pyproj`、`geopandas`、`pykrige`（克里金插值）
 - 中文字体：`fonts-noto-cjk`（Noto Sans CJK SC）、`fonts-wqy-zenhei`
 
 matplotlib 已默认使用 `Noto Sans CJK SC` 并关闭负号乱码，字体缓存预生成在镜像内。

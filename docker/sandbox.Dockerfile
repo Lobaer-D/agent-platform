@@ -92,7 +92,7 @@ RUN mkdir -p /root/.config/matplotlib \
         tabulate tqdm rich python-dateutil pytz \
         python-docx python-pptx pypdf pdfplumber \
         sqlalchemy pymysql psycopg2-binary redis pymongo \
-        shapely pyproj geopandas \
+        shapely pyproj geopandas pykrige \
     && python -c "import matplotlib.pyplot as plt, matplotlib.font_manager as fm; print('matplotlib', plt.matplotlib.__version__, 'fonts', len(fm.fontManager.ttflist))"
 
 WORKDIR /workspace
