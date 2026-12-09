@@ -24,7 +24,10 @@ async def langfuse_link(
     session_id: str = Query(...),
 ) -> dict:
     url = build_trace_url(request.app.state.settings, session_id)
-    return {"enabled": url is not None, "url": url}
+    enabled = (
+        request.app.state.langfuse_runtime is not None and url is not None
+    )
+    return {"enabled": enabled, "url": url if enabled else None}
 
 
 @router.get("/sessions")

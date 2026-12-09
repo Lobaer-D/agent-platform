@@ -379,7 +379,7 @@ class TraceService:
         return {
             "source": "archived",
             "created_at": row.created_at,
-            "ended_at": row.deleted_at or row.updated_at,
+            "ended_at": row.updated_at,
         }
 
     async def list_operations(
@@ -400,6 +400,7 @@ class TraceService:
             select(AuditLog)
             .where(AuditLog.session_id == session_id)
             .order_by(AuditLog.created_at)
+            .limit(501)
         )
         window_stmt = (
             select(AuditLog)
@@ -410,6 +411,7 @@ class TraceService:
                 AuditLog.created_at <= window_end,
             )
             .order_by(AuditLog.created_at)
+            .limit(501)
         )
         async with self._session_factory() as db:
             exact = (await db.execute(exact_stmt)).scalars().all()

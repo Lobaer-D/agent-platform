@@ -160,6 +160,16 @@ LANGFUSE_ENABLED=true docker compose --profile langfuse up -d
 Langfuse 管理界面访问 <http://localhost:3000>。若只连接外部 Langfuse，无需该 profile，
 仅需设置 `LANGFUSE_HOST`、`LANGFUSE_PUBLIC_URL` 与密钥变量。
 
+几点注意：
+
+- 填好 `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` 后需重启后端（重新执行
+  `docker compose up -d`）才会生效；密钥缺失时后端只打印警告并保持关闭。
+- 会话过滤链接需要 `LANGFUSE_PUBLIC_URL` 与 `LANGFUSE_PROJECT_ID`；缺少 project id
+  时链接会退化为 Langfuse 首页。
+- 修改 `LANGFUSE_WEB_PORT` 时，`LANGFUSE_NEXTAUTH_URL` 必须同步为实际的 Web 端口。
+- 启用 Langfuse 后，会话内容会通过 AgentScope 内置的 tracing span 导出；平台中间件
+  本身只补充 id 维度。
+
 ## 方式二：本地开发
 
 ### 0. 基础设施

@@ -264,8 +264,8 @@ services:
       MINIO_ROOT_USER: ${LANGFUSE_MINIO_USER:-langfuseminio}
       MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:-langfuseminiosecret}
     ports:
-      - "${LANGFUSE_MINIO_S3_PORT:-9100}:9000"
-      - "${LANGFUSE_MINIO_CONSOLE_PORT:-9101}:9001"
+      - "127.0.0.1:${LANGFUSE_MINIO_S3_PORT:-9100}:9000"
+      - "127.0.0.1:${LANGFUSE_MINIO_CONSOLE_PORT:-9101}:9001"
     volumes:
       - langfuse_minio_data:/data
     healthcheck:

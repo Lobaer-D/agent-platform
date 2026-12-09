@@ -244,7 +244,7 @@ CONVERSATION_ARCHIVE_PURGE_BATCH_SIZE=500
 ### 9.2 关联规则
 
 - 精确关联：`audit_logs.session_id == session_id`。
-- 时间窗口关联：`session_id IS NULL AND user_id == 目标用户 AND created_at BETWEEN session.created_at AND (session.updated_at 或 deleted_at) + 5 分钟`。
+- 时间窗口关联：`session_id IS NULL AND user_id == 目标用户 AND created_at BETWEEN session.created_at AND session.updated_at + 5 分钟`（live 与 archived 会话一致）。
 - 返回结果中每条事件标记 `correlation: "session" | "time_window"`，UI 分别展示。
 
 ## 10. 后端 API

@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from agent_platform.db.models import AuditLog, User, utcnow
+from agent_platform.db.models import AuditLog, TraceSession, User, utcnow
 from agent_platform.security.auth import hash_password
 from tests.test_auth_api import auth
 from tests.test_trace_api import _seed_session, _setup
@@ -164,3 +164,50 @@ async def test_operations_time_window_upper_bound_is_inclusive(client, app):
     actions = {item["action"] for item in resp.json()["items"]}
     assert "boundary.included" in actions
     assert "boundary.excluded" not in actions
+
+
+async def test_archived_operations_window_ends_at_last_activity(client, app):
+    token, user_id, agent_id = await _setup(client, app)
+    session_id = await _seed_session(app, user_id, agent_id)
+    assert await app.state.storage.delete_session(
+        user_id, agent_id, session_id
+    )
+
+    # deleted_at is months after the last activity; the correlation window
+    # must still end at updated_at + 5 minutes.
+    last_activity = utcnow() - timedelta(days=60)
+    async with app.state.platform_session_factory() as session:
+        row = await session.get(TraceSession, session_id)
+        assert row is not None
+        row.created_at = last_activity - timedelta(minutes=10)
+        row.updated_at = last_activity
+        row.deleted_at = last_activity + timedelta(days=90)
+        session.add_all([
+            AuditLog(
+                id="l" * 32,
+                user_id=user_id,
+                username_snapshot="traceuser",
+                action="archived.inside",
+                resource_type="space",
+                created_at=last_activity + timedelta(minutes=2),
+            ),
+            AuditLog(
+                id="m" * 32,
+                user_id=user_id,
+                username_snapshot="traceuser",
+                action="archived.outside",
+                resource_type="space",
+                created_at=last_activity + timedelta(days=1),
+            ),
+        ])
+        await session.commit()
+
+    resp = await client.get(
+        f"/api/admin/traces/sessions/{session_id}/operations",
+        headers=auth(token),
+        params={"user_id": user_id},
+    )
+    assert resp.status_code == 200, resp.text
+    actions = {item["action"] for item in resp.json()["items"]}
+    assert "archived.inside" in actions
+    assert "archived.outside" not in actions

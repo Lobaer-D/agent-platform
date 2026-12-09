@@ -174,6 +174,7 @@ async def test_langfuse_link_reports_url_when_enabled(
 ):
     token = await login(client)
     url = "https://langfuse.example/project/p/traces?sessionId=s"
+    app.state.langfuse_runtime = object()
     monkeypatch.setattr(
         "agent_platform.trace.api.build_trace_url",
         lambda settings, session_id: url,
@@ -192,6 +193,25 @@ async def test_langfuse_link_reports_url_when_enabled(
         params={"session_id": "s" * 32},
     )
     assert anonymous.status_code == 401
+
+
+async def test_langfuse_link_ignores_url_without_runtime(
+    client, app, monkeypatch
+):
+    token = await login(client)
+    monkeypatch.setattr(
+        "agent_platform.trace.api.build_trace_url",
+        lambda settings, session_id: "https://langfuse.example/trace",
+    )
+    app.state.langfuse_runtime = None
+
+    resp = await client.get(
+        "/api/admin/traces/langfuse-link",
+        headers=auth(token),
+        params={"session_id": "s" * 32},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"enabled": False, "url": None}
 
 
 async def test_other_users_session_is_not_readable(client, app):
