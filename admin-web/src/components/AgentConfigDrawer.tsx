@@ -211,9 +211,24 @@ export function AgentConfigDrawer({
   const asrCredentialId = Form.useWatch('asr_credential_id', form);
   const realtimeCredentialId = Form.useWatch('realtime_credential_id', form);
   const ttsModelName = Form.useWatch('tts_model', form);
+  const chatModelName = Form.useWatch('chat_model', form);
+  const fallbackModelName = Form.useWatch('fallback_model', form);
 
   const providerOf = (credentialId?: string) =>
     credentials.find((c) => c.id === credentialId)?.data.type;
+
+  const modelCard = (credentialId?: string, modelName?: string) => {
+    const provider = providerOf(credentialId);
+    if (!provider || !modelName) return undefined;
+    return (models[provider] ?? []).find((model) => model.name === modelName);
+  };
+
+  const chatSupportsThinking = supportsThinking(
+    modelCard(chatCredentialId, chatModelName),
+  );
+  const fallbackSupportsThinking = supportsThinking(
+    modelCard(fallbackCredentialId, fallbackModelName),
+  );
 
   const ensureModels = async (provider?: string) => {
     if (!provider || models[provider]) return;
@@ -572,8 +587,20 @@ export function AgentConfigDrawer({
                     <Select
                       showSearch
                       options={modelOptions(chatCredentialId)}
+                      onChange={() =>
+                        form.setFieldValue('chat_thinking', 'default')
+                      }
                     />
                   </Form.Item>
+                  {chatSupportsThinking && (
+                    <Form.Item
+                      name="chat_thinking"
+                      label="思考模式"
+                      tooltip="控制模型是否启用深度思考；跟随模型默认时不写入参数。"
+                    >
+                      <Select options={THINKING_OPTIONS} />
+                    </Form.Item>
+                  )}
                   <Form.Item name="fallback_credential_id" label="备用凭据（可选）">
                     <Select
                       allowClear
@@ -588,8 +615,20 @@ export function AgentConfigDrawer({
                       showSearch
                       allowClear
                       options={modelOptions(fallbackCredentialId)}
+                      onChange={() =>
+                        form.setFieldValue('fallback_thinking', 'default')
+                      }
                     />
                   </Form.Item>
+                  {fallbackSupportsThinking && (
+                    <Form.Item
+                      name="fallback_thinking"
+                      label="思考模式"
+                      tooltip="控制模型是否启用深度思考；跟随模型默认时不写入参数。"
+                    >
+                      <Select options={THINKING_OPTIONS} />
+                    </Form.Item>
+                  )}
                 </>
               ),
             },
