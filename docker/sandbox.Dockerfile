@@ -69,4 +69,30 @@ RUN pip install --no-cache-dir --no-deps "agentscope==${AGENTSCOPE_VERSION}" \
     && pip uninstall -y agentscope \
     && rm -rf /root/.cache/pip
 
+# ── 常用数据分析 / 绘图运行时 ────────────────────────────────
+# 中文字体：Noto CJK + 文泉驿，matplotlib 直接出中文不再乱码。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        fonts-noto-cjk fonts-wqy-zenhei tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && fc-cache -f
+
+# 字体缓存放在 /root/.config（不会被 /root/.cache 共享卷覆盖），
+# 镜像内预热一次，新建沙箱首次 import matplotlib 不用重新扫字体。
+ENV MPLCONFIGDIR=/root/.config/matplotlib
+RUN mkdir -p /root/.config/matplotlib \
+    && printf 'backend: Agg\nfont.sans-serif: Noto Sans CJK SC, WenQuanYi Zen Hei, DejaVu Sans\naxes.unicode_minus: False\n' \
+        > /root/.config/matplotlib/matplotlibrc \
+    && pip install --no-cache-dir \
+        numpy pandas scipy matplotlib seaborn \
+        scikit-learn statsmodels sympy \
+        openpyxl xlsxwriter xlrd \
+        pillow plotly \
+        requests httpx beautifulsoup4 lxml pyyaml jinja2 \
+        tabulate tqdm rich python-dateutil pytz \
+        python-docx python-pptx pypdf pdfplumber \
+        sqlalchemy pymysql psycopg2-binary redis pymongo \
+        shapely pyproj geopandas \
+    && python -c "import matplotlib.pyplot as plt, matplotlib.font_manager as fm; print('matplotlib', plt.matplotlib.__version__, 'fonts', len(fm.fontManager.ttflist))"
+
 WORKDIR /workspace
