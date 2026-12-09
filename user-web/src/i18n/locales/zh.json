@@ -281,6 +281,7 @@
 	"messageBubble": {
 		"thinking": "思考中",
 		"thinkingFor": "思考 {{duration}}",
+		"process": "思考与工具调用",
 		"audioGenerating": "正在生成音频…",
 		"playAudio": "播放音频",
 		"replayAfterPipelineVoice": "退出组合语音后可重播音频。",

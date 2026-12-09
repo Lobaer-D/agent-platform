@@ -531,6 +531,45 @@ function ASMessageBubbleComponent({ message, onOpenArtifact }: MessageBubbleProp
 		.map((b) => b.text)
 		.join('\n\n');
 
+	// Once the reply is complete, fold everything up to the last reasoning
+	// or tool step into one collapsed run so only the final prose remains.
+	// While streaming, each block keeps its own compact collapsed row.
+	const visibleBlocks = blocks.filter((block) => block.type !== 'data');
+	let processBlocks: typeof visibleBlocks = [];
+	let finalBlocks = visibleBlocks;
+	if (!isUser && !isRunning) {
+		const lastProcess = visibleBlocks.findLastIndex(
+			(block) =>
+				block.type === 'thinking' ||
+				block.type === 'tool_call_group' ||
+				block.type === 'hint',
+		);
+		processBlocks =
+			lastProcess >= 0 ? visibleBlocks.slice(0, lastProcess + 1) : [];
+		finalBlocks =
+			lastProcess >= 0 ? visibleBlocks.slice(lastProcess + 1) : visibleBlocks;
+	}
+
+	const renderBlock = (block: (typeof visibleBlocks)[number], key: number) =>
+		isSteeringHint(block) ? (
+			<SteeringMessageBubble
+				blocks={getHintItems(block)}
+				createdAt={block.created_at}
+				status="steered"
+				key={block.id}
+			/>
+		) : (
+			<Bubble key={key} variant={isUser ? 'muted' : 'ghost'}>
+				<BubbleContent>
+					<ASBlock
+						block={block}
+						showCodeActions={message.role === 'assistant'}
+						messageFinished={!isRunning}
+					/>
+				</BubbleContent>
+			</Bubble>
+		);
+
 	const startMs = parseServerDate(message.created_at)?.getTime() ?? now;
 	const endMs = isRunning ? now : (parseServerDate(message.finished_at!)?.getTime() ?? now);
 	const elapsedSeconds = Math.max(0, (endMs - startMs) / 1000);
@@ -539,28 +578,30 @@ function ASMessageBubbleComponent({ message, onOpenArtifact }: MessageBubbleProp
 	return (
 		<Message align={isUser ? 'end' : 'start'} data-role={message.role}>
 			<MessageContent className="gap-1">
-				{blocks
-					.filter((block) => block.type !== 'data')
-					.map((block, index) =>
-						isSteeringHint(block) ? (
-							<SteeringMessageBubble
-								blocks={getHintItems(block)}
-								createdAt={block.created_at}
-								status="steered"
-								key={block.id}
-							/>
-						) : (
-							<Bubble key={index} variant={isUser ? 'muted' : 'ghost'}>
-								<BubbleContent>
-									<ASBlock
-										block={block}
-										showCodeActions={message.role === 'assistant'}
-										messageFinished={!isRunning}
-									/>
-								</BubbleContent>
-							</Bubble>
-						),
-					)}
+				{processBlocks.length > 0 && (
+					<Bubble variant="ghost">
+						<BubbleContent>
+							<Collapsible>
+								<CollapsibleTrigger asChild>
+									<div className="group flex w-full cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-primary">
+										<span>{t('messageBubble.process')}</span>
+										<ChevronRight className="size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
+									</div>
+								</CollapsibleTrigger>
+								<CollapsibleContent className="flex flex-col gap-y-2 pt-2">
+									{processBlocks.map((block, index) => (
+										<ASBlock
+											key={index}
+											block={block}
+											messageFinished
+										/>
+									))}
+								</CollapsibleContent>
+							</Collapsible>
+						</BubbleContent>
+					</Bubble>
+				)}
+				{finalBlocks.map(renderBlock)}
 				{message.finished_reason === ReplyFinishedReason.ERROR && (
 					<Alert
 						variant="destructive"
