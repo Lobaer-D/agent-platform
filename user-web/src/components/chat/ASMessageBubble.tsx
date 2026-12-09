@@ -531,23 +531,26 @@ function ASMessageBubbleComponent({ message, onOpenArtifact }: MessageBubbleProp
 		.map((b) => b.text)
 		.join('\n\n');
 
-	// Once the reply is complete, fold everything up to the last reasoning
-	// or tool step into one collapsed run so only the final prose remains.
-	// While streaming, each block keeps its own compact collapsed row.
+	// Fold everything up to the last reasoning or tool step into one
+	// collapsed run as soon as the final answer starts streaming, so the
+	// process never stays open above the body. While tools are still
+	// running each block keeps its own compact collapsed row.
 	const visibleBlocks = blocks.filter((block) => block.type !== 'data');
+	const isProcessBlock = (block: (typeof visibleBlocks)[number]) =>
+		block.type === 'thinking' ||
+		block.type === 'tool_call_group' ||
+		block.type === 'hint';
 	let processBlocks: typeof visibleBlocks = [];
 	let finalBlocks = visibleBlocks;
-	if (!isUser && !isRunning) {
-		const lastProcess = visibleBlocks.findLastIndex(
-			(block) =>
-				block.type === 'thinking' ||
-				block.type === 'tool_call_group' ||
-				block.type === 'hint',
-		);
-		processBlocks =
-			lastProcess >= 0 ? visibleBlocks.slice(0, lastProcess + 1) : [];
-		finalBlocks =
-			lastProcess >= 0 ? visibleBlocks.slice(lastProcess + 1) : visibleBlocks;
+	if (!isUser) {
+		const lastProcess = visibleBlocks.findLastIndex(isProcessBlock);
+		const lastVisible = visibleBlocks.length - 1;
+		const answerStarted =
+			lastVisible > lastProcess && visibleBlocks[lastVisible].type === 'text';
+		if (lastProcess >= 0 && (!isRunning || answerStarted)) {
+			processBlocks = visibleBlocks.slice(0, lastProcess + 1);
+			finalBlocks = visibleBlocks.slice(lastProcess + 1);
+		}
 	}
 
 	const renderBlock = (block: (typeof visibleBlocks)[number], key: number) =>
