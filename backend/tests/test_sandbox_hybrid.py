@@ -2,8 +2,6 @@
 
 from types import SimpleNamespace
 
-import pytest
-
 from agent_platform.app.config import Settings
 from agent_platform.workspace import preparation
 from agent_platform.workspace.factory import build_workspace_manager
@@ -42,9 +40,33 @@ def test_factory_passes_runtime_mode(tmp_path):
     assert manager._runtime_mode == "hybrid"
 
 
-def test_hybrid_requires_pvc_mount(tmp_path):
-    with pytest.raises(ValueError, match="SANDBOX_MOUNT_MODE=pvc"):
-        _manager(tmp_path, mount_mode="host", host_workspace_root="/srv")
+async def test_hybrid_supports_host_mount(tmp_path):
+    host_root = "/srv/agent-platform-data/workspaces"
+    manager = _manager(
+        tmp_path,
+        mount_mode="host",
+        host_workspace_root=host_root,
+    )
+
+    workspace = await manager._build_and_start(
+        workspace_id=WORKSPACE_ID,
+        user_id=USER_ID,
+        agent_id="agent-1",
+    )
+
+    sandbox = workspace._sandbox_workspace
+    # The sandbox bind-mounts the remote host path at the backend's own
+    # absolute path, so Read/Write/Bash need no path translation.
+    assert sandbox.mount_mode == "host"
+    assert sandbox.host_path == f"{host_root}/{USER_ID}"
+    assert sandbox.mount_path == manager.user_root_dir(USER_ID)
+    assert sandbox.workdir == manager.workspace_dir(USER_ID, WORKSPACE_ID)
+    assert sandbox.find_metadata == {
+        "agent_platform.runtime_mode": "hybrid",
+        "agent_platform.mount_mode": "host",
+    }
+    # Still cold until the first sandboxed tool call.
+    assert workspace.sandbox_id is None
 
 
 async def test_hybrid_build_stays_cold_but_initializes_locally(tmp_path):
@@ -68,7 +90,8 @@ async def test_hybrid_build_stays_cold_but_initializes_locally(tmp_path):
     assert sandbox.mount_path == manager.user_root_dir(USER_ID)
     assert sandbox.volume_subpath == f"workspaces/{USER_ID}"
     assert sandbox.find_metadata == {
-        "agent_platform.runtime_mode": "hybrid"
+        "agent_platform.runtime_mode": "hybrid",
+        "agent_platform.mount_mode": "pvc",
     }
 
 

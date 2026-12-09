@@ -143,6 +143,21 @@ MCP/npm/pip 缓存与预设技能都按用户共享：技能解压一次，各�
 
 完整配置、镜像源、数据迁移与排障见
 [docs/operations/opensandbox-sandbox-usage.md](docs/operations/opensandbox-sandbox-usage.md)。
+沙箱服务单独部署到另一台内网服务器时，见
+[docs/operations/remote-sandbox-deployment.md](docs/operations/remote-sandbox-deployment.md)；
+从零构建镜像、生成 API Key、逐项配置环境变量的完整教程见
+[docs/operations/sandbox-service-build-guide.md](docs/operations/sandbox-service-build-guide.md)。
+
+backend 在另一台机器、又想让文件面板与沙箱共享工作区（`hybrid`）时，
+按 [docs/operations/sandbox-volume-sharing.md](docs/operations/sandbox-volume-sharing.md)
+选择 NFS / SMB / 同机部署 / `full`；`192.168.1.85` 的 NFS、server 配置、
+compose 与导出脚本示例在
+[docs/operations/examples/remote-sandbox-85/](docs/operations/examples/remote-sandbox-85/)。
+
+> 使用 NFS 共享卷后，backend 必须带 override 启动：
+> `docker compose -f docker-compose.yml -f docker-compose.nfs.yml up -d --no-build backend`。
+> `./scripts/start.sh` 只加载 base compose，会把 backend 挂回本地空卷，
+> 文件面板将看不到远程数据。
 
 ### 6. 链路追踪（Langfuse，可选）
 

@@ -585,12 +585,13 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
             raise ValueError(
                 "sandbox_host_workspace_root is required for host mounts"
             )
-        if runtime_mode == "hybrid" and mount_mode != "pvc":
-            raise ValueError(
-                "SANDBOX_RUNTIME_MODE=hybrid requires "
-                "SANDBOX_MOUNT_MODE=pvc (path parity between backend "
-                "and sandbox)"
-            )
+        # ``hybrid`` works with both mount modes:
+        # - pvc: backend and sandbox mount the same named volume;
+        # - host: sandbox bind-mounts the remote host directory, while the
+        #   backend reaches the same directory through a shared filesystem
+        #   (for example NFS). ``host_workspace_root`` is the remote host
+        #   path, while the sandbox mount path stays the backend's local
+        #   path so Read/Write/Bash see identical absolute paths.
         self._runtime_mode = runtime_mode
         self._workspace_root = workspace_root
         self._image_digest = image_digest
@@ -1085,17 +1086,31 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
         # Drop the leading user component: ``workspaces/<user>`` is already
         # the mounted volume root, so the sandbox path starts at the space.
         subpath = "/".join(workspace_parts(user_id, workspace_id)[1:])
+        hybrid = self._runtime_mode == "hybrid"
+        # Include the mount mode so switching pvc <-> host never reattaches
+        # a sandbox whose workspace is mounted at the other path layout.
+        hybrid_metadata = (
+            {
+                "agent_platform.runtime_mode": "hybrid",
+                "agent_platform.mount_mode": self._mount_mode,
+            }
+            if hybrid
+            else None
+        )
+        # Hybrid mode needs the backend-side paths even with host mounts:
+        # the backend reaches the same directory through a shared
+        # filesystem (NFS/SMB), and path parity keeps tools translation-free.
+        backend_shared = self._mount_mode == "pvc" or hybrid
         local_dir = (
             self.workspace_dir(user_id, workspace_id)
-            if self._mount_mode == "pvc"
+            if backend_shared
             else ""
         )
         local_user_root = (
             self.user_root_dir(user_id)
-            if self._mount_mode == "pvc"
+            if backend_shared
             else ""
         )
-        hybrid = self._runtime_mode == "hybrid"
         workspace = MountedOpenSandboxWorkspace(
             user_id=user_id,
             workspace_subpath=subpath,
@@ -1114,19 +1129,11 @@ class PlatformOpenSandboxWorkspaceManager(OpenSandboxWorkspaceManager):
                 "agentscope.user.id": user_id,
                 "agentscope.agent.id": agent_id,
                 **self._sandbox_metadata,
-                **(
-                    {"agent_platform.runtime_mode": "hybrid"}
-                    if hybrid
-                    else {}
-                ),
+                **(hybrid_metadata or {}),
             },
-            # ``hybrid`` mode only reattaches sandboxes it created;
-            # ``full`` keeps the upstream filter for old sandboxes.
-            find_metadata=(
-                {"agent_platform.runtime_mode": "hybrid"}
-                if hybrid
-                else None
-            ),
+            # ``hybrid`` mode only reattaches sandboxes it created with the
+            # same mount layout; ``full`` keeps the upstream filter.
+            find_metadata=hybrid_metadata,
             resource=self._resource,
             entrypoint=self._entrypoint,
             network_policy=self._network_policy,

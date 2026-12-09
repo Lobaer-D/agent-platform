@@ -1,0 +1,50 @@
+# NFS 共享卷覆盖文件（可选）
+#
+# 用途：backend 与远程 OpenSandbox 沙箱共享同一份工作区目录，
+# 从而启用 SANDBOX_RUNTIME_MODE=hybrid：
+#   - 文件面板 / 上传 / 下载 / 技能安装在 backend 本地执行（快）
+#   - 命令、代码执行等内置工具在沙箱内执行（隔离）
+#   - backend 通过 NFS 看到远程目录；沙箱通过 host bind 看到同一目录
+#
+# 前提：
+#   1. NFS 服务器已导出两个目录，backend 所在机器可以访问；
+#   2. .env 设置 SANDBOX_RUNTIME_MODE=hybrid、SANDBOX_MOUNT_MODE=host、
+#      SANDBOX_HOST_WORKSPACE_ROOT、SANDBOX_HOST_CACHE_ROOT；
+#   3. 远程 server config.toml 的 [storage] allowed_host_paths 放行工作区根目录。
+# 详细方案对比与搭建步骤见 docs/operations/sandbox-volume-sharing.md。
+#
+# 使用：
+#   # .env 中设置 NFS_SERVER / NFS_WORKSPACES_EXPORT / NFS_CACHE_EXPORT
+#   docker compose -f docker-compose.yml -f docker-compose.nfs.yml up -d --no-build backend
+#
+# 只影响 backend；postgres / redis / 前端不受影响。
+# 注意：必须始终带上 -f docker-compose.nfs.yml，否则 backend 会回到本地卷。
+
+services:
+  backend:
+    volumes: !override
+      # 平台自身数据（Qdrant、预设技能等）仍保存在本地命名卷。
+      - backend_data:/app/data
+      # 工作区改为 NFS，与远程沙箱挂载的目录是同一份数据。
+      - backend_workspaces_nfs:/app/data/workspaces
+      # npm/pip/uv 共享缓存也走 NFS，保证 backend 与沙箱路径一致。
+      - sandbox_cache_nfs:/app/sandbox-cache
+
+volumes:
+  backend_workspaces_nfs:
+    name: agent-platform-workspaces-nfs
+    driver: local
+    driver_opts:
+      type: nfs
+      # nfsvers=4.1 兼容 Linux NFS server 与 Docker Desktop；
+      # 如服务器只支持 v3，改为 nfsvers=3 并确认端口 2049 可达。
+      o: "addr=${NFS_SERVER:?请在 .env 设置 NFS_SERVER},rw,nfsvers=4.1"
+      device: ":${NFS_WORKSPACES_EXPORT:?请在 .env 设置 NFS_WORKSPACES_EXPORT}"
+
+  sandbox_cache_nfs:
+    name: agent-platform-sandbox-cache-nfs
+    driver: local
+    driver_opts:
+      type: nfs
+      o: "addr=${NFS_SERVER:?请在 .env 设置 NFS_SERVER},rw,nfsvers=4.1"
+      device: ":${NFS_CACHE_EXPORT:?请在 .env 设置 NFS_CACHE_EXPORT}"

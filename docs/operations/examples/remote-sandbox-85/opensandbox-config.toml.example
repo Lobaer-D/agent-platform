@@ -1,0 +1,50 @@
+# OpenSandbox server 配置示例（来自 192.168.1.85）
+#
+# 真实部署时复制到 /home/asd/agent-platform-sandbox/config.toml，
+# 替换 <...> 占位符，然后 chmod 600。
+#
+# API Key 生成：
+#   openssl rand -hex 32
+# 同一个值填到 backend .env 的 SANDBOX_API_KEY。
+
+[server]
+host = "0.0.0.0"
+port = 8090
+# 返回给远程 backend 的宿主 IP；换成你的沙箱服务器内网 IP。
+eip = "<SANDBOX_HOST_IP>"
+# 必填；不要提交真实值到仓库。
+api_key = "<OPEN-SANDBOX-API-KEY>"
+
+[proxy]
+# server 在容器内，沙箱端口发布在宿主机；远程部署不要做 internal 解析。
+resolve_internal = false
+
+[runtime]
+type = "docker"
+execd_image = "sandbox-registry.cn-zhangjiakou.cr.aliyuncs.com/opensandbox/execd:v1.1.0"
+
+[store]
+type = "sqlite"
+path = "/root/.opensandbox/opensandbox.db"
+
+[docker]
+network_mode = "bridge"
+# 桥接模式下沙箱端点使用的宿主 IP。
+host_ip = "<SANDBOX_HOST_IP>"
+# 沙箱端口只发布到内网地址，不要用 0.0.0.0。
+publish_host = "<SANDBOX_HOST_IP>"
+port_range_min = 40000
+port_range_max = 60000
+pids_limit = 4096
+
+[storage]
+# 允许沙箱 bind mount 的宿主机路径前缀。
+# hybrid + NFS 方案下，沙箱通过 Host 挂载工作区，必须把工作区根目录
+# 加到这里；不要放 "/" 或 "/home"。
+#
+# 该版本留空等于不允许任何 host path，错误信息：
+#   Host path '...' is not under any allowed prefix. Allowed prefixes: []
+allowed_host_paths = ["<SANDBOX_DATA_ROOT>"]
+
+[ingress]
+mode = "direct"

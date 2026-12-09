@@ -1,0 +1,20 @@
+# /etc/exports 示例（来自 192.168.1.85）
+#
+# 两个导出：
+# - workspaces：backend 挂到 /app/data/workspaces，沙箱通过 host bind 挂同一目录
+# - sandbox-cache：backend 挂到 /app/sandbox-cache，沙箱挂到 /root/.cache
+#
+# 只导出给内网网段；不要把 no_root_squash 的导出暴露到公网。
+# 修改后执行：
+#   sudo exportfs -ra
+#   sudo exportfs -v
+#
+# 参数：
+#   rw                backend/沙箱需要写
+#   sync              写入立即落盘，避免沙箱读到旧数据
+#   no_subtree_check  减少重命名/移动时的校验问题
+#   no_root_squash    容器内是 root；squash 成 nobody 会权限失败
+#   insecure          Docker Desktop 的 NFS 客户端使用高位源端口
+
+/home/asd/agent-platform-data/workspaces 192.168.0.0/16(rw,sync,no_subtree_check,no_root_squash,insecure)
+/home/asd/agent-platform-data/sandbox-cache 192.168.0.0/16(rw,sync,no_subtree_check,no_root_squash,insecure)

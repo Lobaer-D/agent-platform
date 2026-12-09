@@ -51,7 +51,7 @@ backend 容器 ── HTTP ──► opensandbox-server 容器 ── docker.soc
 ```
 
 - `SANDBOX_RUNTIME_MODE=full`（默认）下，预设里声明了 MCP 或技能时，首轮准备需要从沙箱读取工具/技能清单，因此会在首轮创建；纯聊天且无预设工具的会话保持冷态。
-- `SANDBOX_RUNTIME_MODE=hybrid` 下，MCP/技能在 backend 本地加载，沙箱不启动 gateway，也不参与首轮准备。会话创建、打开页面、第一轮“你好”都不会创建沙箱；第一次调用 Read/Write/Edit/Glob/Grep/Bash 时才创建裸执行沙箱。backend 与沙箱把同一个用户卷挂在同一绝对路径（`<WORKSPACE_DIR>/<user>`），所以不需要路径翻译。
+- `SANDBOX_RUNTIME_MODE=hybrid` 下，MCP/技能在 backend 本地加载，沙箱不启动 gateway，也不参与首轮准备。会话创建、打开页面、第一轮“你好”都不会创建沙箱；第一次调用 Read/Write/Edit/Glob/Grep/Bash 时才创建裸执行沙箱。backend 与沙箱把同一份工作区挂在同一绝对路径（`<WORKSPACE_DIR>/<user>`）：同机用命名卷，跨机用 NFS + host bind，所以不需要路径翻译。详见 [sandbox-volume-sharing.md](sandbox-volume-sharing.md)。
 - `SANDBOX_LIFETIME_SECONDS` 是服务端最大寿命，`SANDBOX_TIMEOUT_SECONDS` 是就绪/连接超时，`SANDBOX_TTL` 是空闲暂停时间。
 - `SANDBOX_ISOLATION=per_user`（默认）时，同一用户的临时会话共用 `_shared` 工作区与沙箱：会话私有文件仍在 `sessions/<session_id>/`，删除单个会话只清理该子目录，不会 kill 共享沙箱。显式创建的空间仍是独立工作区/沙箱。共享模式下没有会话级 OS 隔离，只适合“个人助理”场景。该设置只影响新会话；已有会话保留创建时的 `workspace_id`。
 - `SANDBOX_PREWARM_ENABLED=true` 且为 `per_user` 模式时，创建会话后在后台 `get_workspace` + `ensure_initialized()` 预热该用户的 `_shared` 沙箱，首轮聊天通常只需等待剩余创建/恢复时间。`per_session` 模式的 workspace_id 在会话创建后才确定，且卷子路径随用户变化，无法安全匿名预热，因此不启用。
@@ -119,14 +119,14 @@ docker compose --profile sandbox up -d --no-build backend
 | `SANDBOX_IMAGE` | `python:3.11-slim` | 沙箱基础镜像；推荐 `agent-platform-sandbox:latest` |
 | `SANDBOX_IMAGE_DIGEST` | 空 | 镜像内容标识（可用 registry digest）；标签内容变化时更新 |
 | `SANDBOX_IMAGE_ROLLOUT` | `new_session` | 镜像变化后的重建策略：`manual` / `new_session` / `next_turn` |
-| `SANDBOX_MOUNT_MODE` | `pvc` | `pvc`：命名卷；`host`：宿主机目录（Phase 2） |
+| `SANDBOX_MOUNT_MODE` | `pvc` | `pvc`：命名卷；`host`：宿主机目录（远程 hybrid 推荐，需 server 配置 `[storage] allowed_host_paths`） |
 | `SANDBOX_VOLUME_NAME` | `agent-platform-backend-data` | 必须符合 DNS-1123（小写字母/数字/连字符，不能有下划线） |
 | `SANDBOX_VOLUME_WORKSPACES_SUBPATH` | `workspaces` | 卷内工作区子目录；必须与 `WORKSPACE_DIR` 相对 `DATA_DIR` 的位置一致 |
 | `SANDBOX_HOST_WORKSPACE_ROOT` | 空 | `host` 模式的宿主机根目录 |
 | `SANDBOX_TIMEOUT_SECONDS` | `1800` | 沙箱就绪/连接/恢复超时；不是沙箱寿命 |
 | `SANDBOX_LIFETIME_SECONDS` | `86400` | 沙箱最大寿命（OpenSandbox `timeout`）；必须大于 TTL |
 | `SANDBOX_LAZY_CREATE` | `true` | 首次真实沙箱操作时才创建；无 MCP/技能预设的纯聊天会话保持冷态 |
-| `SANDBOX_RUNTIME_MODE` | `full` | `full`：MCP/技能/工具都在沙箱内（预设含工具时首次访问即创建）；`hybrid`：MCP/技能在 backend，沙箱只做文件/Shell 执行，第一次调用内置工具才创建。`hybrid` 仅支持 `pvc` 挂载 |
+| `SANDBOX_RUNTIME_MODE` | `full` | `full`：MCP/技能/工具都在沙箱内（预设含工具时首次访问即创建）；`hybrid`：MCP/技能在 backend，沙箱只做文件/Shell 执行，第一次调用内置工具才创建。`hybrid` 要求 backend 与沙箱看到同一份工作区：同机用 `pvc`，跨机用 NFS + `host`（见 [volume-sharing](sandbox-volume-sharing.md)） |
 | `SANDBOX_ISOLATION` | `per_user` | `per_user`：同一用户临时会话共用一个 `_shared` 沙箱（显式空间仍独立）；`per_session`：每个临时会话一个沙箱。仅 OpenSandbox 生效 |
 | `SANDBOX_PREWARM_ENABLED` | `true` | `per_user` 模式下创建会话后后台预热共享沙箱；`per_session` 模式无效 |
 | `SANDBOX_PREWARM_MAX_CONCURRENCY` | `2` | 同时进行的预热构建上限 |
@@ -142,7 +142,7 @@ docker compose --profile sandbox up -d --no-build backend
 | `SANDBOX_REAPER_DRY_RUN` | `false` | 只记录不删除，便于首次上线观察 |
 | `SANDBOX_GATEWAY_PORT` | `5600` | 沙箱内 MCP gateway 端口 |
 | `SANDBOX_REQUEST_TIMEOUT_SECONDS` | `600` | SDK 请求超时 |
-| `SANDBOX_CACHE_VOLUME_NAME` | `agent-platform-sandbox-cache` | 共享缓存卷名（DNS-1123），backend 与沙箱挂同一个卷 |
+| `SANDBOX_CACHE_VOLUME_NAME` | `agent-platform-sandbox-cache` | pvc 模式的共享缓存卷名（DNS-1123）；host 模式改用 `SANDBOX_HOST_CACHE_ROOT` |
 | `SANDBOX_RESOURCE_CPU` | 空 | 沙箱 CPU 限制，如 `2` 或 `2000m`；留空用 OpenSandbox 默认 |
 | `SANDBOX_RESOURCE_MEMORY` | 空 | 沙箱内存限制，如 `2Gi`；留空用 OpenSandbox 默认 |
 | `SANDBOX_NETWORK_DEFAULT_ACTION` | 空 | 出站默认动作 `allow`/`deny`；留空不发送网络策略 |
@@ -150,7 +150,7 @@ docker compose --profile sandbox up -d --no-build backend
 | `SANDBOX_CACHE_SUBPATH` | `users` | 缓存卷内的用户子目录前缀，实际挂载为 `users/<user_id>` |
 | `SANDBOX_CACHE_MOUNT_PATH` | `/root/.cache` | 沙箱内缓存挂载点（npm / pip / uv 默认缓存目录） |
 | `SANDBOX_CACHE_DIR` | `./data/sandbox-cache` | compose 中为 `/app/sandbox-cache`，backend 用它创建每用户子目录 |
-| `SANDBOX_HOST_CACHE_ROOT` | 空 | `host` 模式的宿主机缓存根目录；留空则不挂载缓存 |
+| `SANDBOX_HOST_CACHE_ROOT` | 空 | `host` 模式的宿主机缓存根目录（代码会拼 `/<user_id>`）；留空则不挂载缓存 |
 | `SANDBOX_SERVER_PORT` | `8090` | 宿主机映射端口（仅绑定 127.0.0.1） |
 
 ## 5. 沙箱镜像与安装源
@@ -207,7 +207,7 @@ AgentScope 只在 `_mcp_gateway_app.py` 不存在时才执行 bootstrap。预烘
 - 解压后放入 `.skill-cache`，每个会话只创建**硬链接**目录树；
 - 文件数据全用户共用一份，会话目录只占目录项（实测 4.3 MB 技能每个会话约 28 KB）；
 - 技能包更新后归档哈希变化，会自动生成新版本并清理该技能的旧版本；
-- 硬链接依赖 backend 与沙箱挂载同一个卷（`SANDBOX_MOUNT_MODE=pvc` 且 backend 能直接看到卷）。远程 server 不共享卷时自动回退到经 gateway 的 `install_skill`，功能不受影响；
+- 硬链接依赖 backend 与沙箱看到同一个文件系统：同机 `pvc` 命名卷，或跨机 NFS 共享目录（`hybrid` + `host`）。没有共享目录时自动回退到经 gateway 的 `install_skill`，功能不受影响；
 - AgentScope 的 `SKILL.md` 里 `name:` 与安装目录名可能不同，匹配时两者都认，避免每个会话重复安装。
 
 ### 5.4 构建
@@ -369,7 +369,7 @@ uv pip install --python /usr/local/bin/python3 requests
 | 创建沙箱时报卷不存在 | 新卷未创建/未迁移 | 按 6.1 迁移 |
 | bootstrap 卡住或失败 | 沙箱无法访问 apt/PyPI/astral.sh | 使用内置镜像源；检查网络与 `docker compose logs opensandbox-server` |
 | 新建会话很快，但打开会话/发第一条消息要等 | `full` 模式下工作区按需创建（沙箱 + MCP/技能） | 属预期；预烘焙镜像约 11 秒，加上 MCP/技能约 19 秒。若希望首轮不等，切到 `SANDBOX_RUNTIME_MODE=hybrid` |
-| 每会话技能目录很大 | 未启用/未命中共享技能缓存 | 确认 backend 与沙箱挂同一 pvc 卷；目录应只有约 28 KB，数据在 `.skill-cache` |
+| 每会话技能目录很大 | 未启用/未命中共享技能缓存 | 确认 backend 与沙箱看到同一份工作区（同机 pvc，或跨机 NFS + host）；目录应只有约 28 KB，数据在 `.skill-cache` |
 | 沙箱内 MCP 启动仍很慢 | 预设仍使用 `npx -y ...` | 改用镜像预装的 `mcp-amap` 等全局命令，或命中共享缓存 |
 | 共享缓存目录不存在导致挂载失败 | 卷内 `users/<user_id>` 子目录未创建 | 确认 `SANDBOX_CACHE_DIR` 指向 backend 挂载的缓存卷，且 backend 有写权限 |
 | backend 连不上 server | 地址用了 `localhost` | compose 内必须用 `opensandbox-server:8090` |
