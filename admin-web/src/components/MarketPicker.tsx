@@ -1,4 +1,4 @@
-import { Empty, Modal, Space, Table, Tag, Typography, message } from 'antd';
+import { Empty, Modal, Space, Table, Tag, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 
@@ -104,9 +104,17 @@ export function MarketPicker({
       title: '描述',
       dataIndex: 'description',
       render: (description?: string) => (
-        <Typography.Text type="secondary" ellipsis={{ tooltip: description }}>
+        <div
+          style={{
+            maxHeight: 72,
+            overflowY: 'auto',
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'anywhere',
+            color: 'rgba(0, 0, 0, 0.65)',
+          }}
+        >
           {description || '—'}
-        </Typography.Text>
+        </div>
       ),
     },
     {
@@ -134,6 +142,7 @@ export function MarketPicker({
       <Table
         rowKey="id"
         size="small"
+        tableLayout="fixed"
         loading={loading || bindingId !== undefined}
         columns={columns}
         dataSource={items}
