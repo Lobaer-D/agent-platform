@@ -323,7 +323,7 @@ scp docker/sandbox.Dockerfile asd@<SANDBOX_HOST_IP>:/home/asd/agent-platform-san
    - 表格/文档：`openpyxl xlsxwriter xlrd python-docx python-pptx pypdf pdfplumber`
    - Web/数据：`requests httpx beautifulsoup4 lxml pyyaml jinja2 tabulate tqdm rich`
    - 数据库：`sqlalchemy pymysql psycopg2-binary redis pymongo`
-   - 空间数据：`shapely pyproj geopandas`
+   - 空间数据/插值：`shapely pyproj geopandas pykrige`
    - 其他：`pillow python-dateutil pytz`
 
 4. **中文字体**
@@ -347,7 +347,7 @@ docker build -f sandbox.Dockerfile -t agent-platform-sandbox:latest .
 ```bash
 # 版本与中文字体
 docker run --rm agent-platform-sandbox:latest python -c "
-import matplotlib, numpy, pandas, scipy, sklearn, geopandas
+import matplotlib, numpy, pandas, scipy, sklearn, geopandas, pykrige
 import matplotlib.font_manager as fm
 print(matplotlib.__version__, numpy.__version__, pandas.__version__)
 print(sorted({f.name for f in fm.fontManager.ttflist if 'CJK' in f.name})[:5])
