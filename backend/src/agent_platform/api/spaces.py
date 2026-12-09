@@ -1,5 +1,6 @@
 """用户侧的“空间”管理接口。"""
 
+import logging
 import uuid
 from datetime import timedelta
 
@@ -8,12 +9,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..security.audit import write_audit
 from ..security.auth import get_current_user
 from ..db.engine import get_session
 from ..db.models import AgentAssignment, PlatformSpace, utcnow
 from ..spaces.service import has_user_files, remove_space_dir, space_dir
 
 router = APIRouter(prefix="/api/agents", tags=["spaces"])
+logger = logging.getLogger(__name__)
 
 # Prevent cleaning a temp space between its creation and its first session upsert.
 AUTO_CLEANUP_GRACE = timedelta(minutes=10)
@@ -149,6 +152,19 @@ async def create_space(
     )
     session.add(space)
     await session.commit()
+    try:
+        await write_audit(
+            request.app.state.platform_session_factory,
+            user_id=user["id"],
+            username=user["username"],
+            action="space.create",
+            resource_type="space",
+            resource_id=space.id,
+            detail={"agent_id": agent_id, "name": space.name},
+            ip=request.client.host if request.client else None,
+        )
+    except Exception:
+        logger.exception("failed to write space audit")
     # 空间是独立工作区；创建时就落好目录，首个会话不必再等待初始化。
     space_dir(
         request.app.state.settings,
@@ -175,6 +191,19 @@ async def rename_space(
     space.name = name
     space.auto_created = False
     await session.commit()
+    try:
+        await write_audit(
+            request.app.state.platform_session_factory,
+            user_id=user["id"],
+            username=user["username"],
+            action="space.rename",
+            resource_type="space",
+            resource_id=space.id,
+            detail={"agent_id": agent_id, "name": space.name},
+            ip=request.client.host if request.client else None,
+        )
+    except Exception:
+        logger.exception("failed to write space audit")
     stats = _session_stats(
         await request.app.state.storage.list_sessions(user["id"], agent_id)
     )
@@ -211,6 +240,21 @@ async def delete_space(
         user["id"],
         space.id,
     )
+    deleted_id = space.id
+    deleted_name = space.name
     await session.delete(space)
     await session.commit()
+    try:
+        await write_audit(
+            request.app.state.platform_session_factory,
+            user_id=user["id"],
+            username=user["username"],
+            action="space.delete",
+            resource_type="space",
+            resource_id=deleted_id,
+            detail={"agent_id": agent_id, "name": deleted_name},
+            ip=request.client.host if request.client else None,
+        )
+    except Exception:
+        logger.exception("failed to write space audit")
     return None

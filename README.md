@@ -41,6 +41,8 @@ cp .env.example .env
 | `CONVERSATION_ARCHIVE_RETENTION_DAYS` | 已删除会话归档保留期（天），`0` 表示永久 | `90` |
 | `CONVERSATION_ARCHIVE_PURGE_INTERVAL_SECONDS` | 过期归档清理任务执行间隔（秒） | `86400` |
 | `CONVERSATION_ARCHIVE_PURGE_BATCH_SIZE` | 每批删除的归档会话数 | `500` |
+| `LANGFUSE_ENABLED` | 是否创建 OTel provider 并导出链路追踪 | `false` |
+| `LANGFUSE_PUBLIC_URL` | 管理端跳转用的 Langfuse 浏览器地址 | `http://localhost:3000` |
 | `UV_IMAGE` | 后端构建使用的 uv 镜像（内网可替换） | `ghcr.io/astral-sh/uv:0.8` |
 
 `DATABASE_URL`、`REDIS_URL` 由 compose 根据上面的配置自动生成，无需手写。
@@ -142,6 +144,31 @@ Phase 2/3（用户自选、远程沙箱、自制镜像）规划见
 [docs/operations/opensandbox-phase2-phase3-plan.md](docs/operations/opensandbox-phase2-phase3-plan.md)；
 沙箱快速启动（预热、共享沙箱、MCP 预装）方案见
 [docs/operations/opensandbox-fast-start-plan.md](docs/operations/opensandbox-fast-start-plan.md)。
+
+### 6. 链路追踪（Langfuse，可选）
+
+默认不启用，后端不创建 OTel provider，无额外开销。需要在本机自托管 Langfuse 时：
+
+```bash
+# 首次使用前在 .env 中设置 LANGFUSE_ENABLED=true，
+# 并在 Langfuse UI → Settings → API Keys 生成密钥后填入 LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY。
+# 该 profile 会额外拉起 langfuse-web、langfuse-worker、ClickHouse、MinIO 和建库任务；
+# 不指定 --profile 时 docker compose up -d 行为完全不变。
+LANGFUSE_ENABLED=true docker compose --profile langfuse up -d
+```
+
+Langfuse 管理界面访问 <http://localhost:3000>。若只连接外部 Langfuse，无需该 profile，
+仅需设置 `LANGFUSE_HOST`、`LANGFUSE_PUBLIC_URL` 与密钥变量。
+
+几点注意：
+
+- 填好 `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` 后需重启后端（重新执行
+  `docker compose up -d`）才会生效；密钥缺失时后端只打印警告并保持关闭。
+- 会话过滤链接需要 `LANGFUSE_PUBLIC_URL` 与 `LANGFUSE_PROJECT_ID`；缺少 project id
+  时链接会退化为 Langfuse 首页。
+- 修改 `LANGFUSE_WEB_PORT` 时，`LANGFUSE_NEXTAUTH_URL` 必须同步为实际的 Web 端口。
+- 启用 Langfuse 后，会话内容会通过 AgentScope 内置的 tracing span 导出；平台中间件
+  本身只补充 id 维度。
 
 ## 方式二：本地开发
 

@@ -94,6 +94,28 @@ export interface TraceSummary {
   tools: TraceToolStat[];
 }
 
+export interface TraceOperation {
+  id: string;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  detail: Record<string, unknown> | null;
+  session_id: string | null;
+  correlation: 'session' | 'time_window';
+  created_at: string;
+}
+
+export interface TraceOperations {
+  items: TraceOperation[];
+  total: number;
+  truncated: boolean;
+}
+
+export interface TraceLangfuseLink {
+  enabled: boolean;
+  url: string | null;
+}
+
 export interface TraceSessionQuery {
   user_id: string;
   agent_id?: string;
@@ -128,6 +150,17 @@ export async function fetchTraceMessages(
   return data;
 }
 
+export async function fetchTraceOperations(
+  sessionId: string,
+  params: { user_id: string; agent_id?: string },
+) {
+  const { data } = await api.get<TraceOperations>(
+    `/api/admin/traces/sessions/${sessionId}/operations`,
+    { params },
+  );
+  return data;
+}
+
 export async function fetchTraceSummary(
   sessionId: string,
   params: { user_id: string; agent_id?: string },
@@ -135,6 +168,16 @@ export async function fetchTraceSummary(
   const { data } = await api.get<TraceSummary>(
     `/api/admin/traces/sessions/${sessionId}/summary`,
     { params },
+  );
+  return data;
+}
+
+export async function fetchLangfuseLink(
+  sessionId: string,
+): Promise<TraceLangfuseLink> {
+  const { data } = await api.get<TraceLangfuseLink>(
+    '/api/admin/traces/langfuse-link',
+    { params: { session_id: sessionId } },
   );
   return data;
 }

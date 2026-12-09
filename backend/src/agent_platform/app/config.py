@@ -127,6 +127,16 @@ class Settings(BaseSettings):
     sandbox_network_default_action: Literal["", "allow", "deny"] = ""
     sandbox_network_allow: str = ""
 
+    # Optional Langfuse export for admin conversation tracing.
+    langfuse_enabled: bool = False
+    langfuse_host: str = "http://langfuse-web:3000"
+    langfuse_public_url: str = ""
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_project_id: str = ""
+    langfuse_trace_url_template: str = ""
+    langfuse_environment: str = "production"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [x.strip() for x in self.cors_origins.split(",") if x.strip()]

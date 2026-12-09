@@ -1,3 +1,4 @@
+import logging
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -9,6 +10,7 @@ from agentscope.app.storage import SessionConfig, SessionNaming
 from agentscope.permission import PermissionContext, PermissionMode
 from agentscope.state import AgentState
 
+from ..security.audit import write_audit
 from ..security.auth import get_current_user
 from ..db.engine import get_session
 from ..db.models import AgentAssignment, AgentSettings, PlatformSpace
@@ -16,6 +18,7 @@ from ..agents.presets import AgentPreset, load_preset
 from ..workspace.manager import session_workspace_id
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
+logger = logging.getLogger(__name__)
 
 
 async def _assignment(
@@ -200,6 +203,20 @@ async def create_agent_session(
         ),
         session_id=session_id,
     )
+    try:
+        await write_audit(
+            request.app.state.platform_session_factory,
+            user_id=user["id"],
+            username=user["username"],
+            action="session.create",
+            resource_type="session",
+            resource_id=session_id,
+            session_id=session_id,
+            detail={"agent_id": agent_id},
+            ip=request.client.host if request.client else None,
+        )
+    except Exception:
+        logger.exception("failed to write session audit")
     # The workspace (and, in sandbox mode, the sandbox) is provisioned
     # lazily on first use. Preparing it here would block the response
     # for seconds; the preset is applied by WorkspacePreparer instead.

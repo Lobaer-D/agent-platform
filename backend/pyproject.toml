@@ -15,6 +15,8 @@ dependencies = [
   "pyjwt",
   "bcrypt",
   "pydantic-settings",
+  "opentelemetry-sdk>=1.27",
+  "opentelemetry-exporter-otlp-proto-http>=1.27",
 ]
 
 [dependency-groups]

@@ -9,12 +9,25 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ..security.audit import write_audit
 from ..security.auth import require_admin
+from .langfuse import build_trace_url
 
 router = APIRouter(
     prefix="/api/admin/traces",
     tags=["admin-traces"],
     dependencies=[Depends(require_admin)],
 )
+
+
+@router.get("/langfuse-link")
+async def langfuse_link(
+    request: Request,
+    session_id: str = Query(...),
+) -> dict:
+    url = build_trace_url(request.app.state.settings, session_id)
+    enabled = (
+        request.app.state.langfuse_runtime is not None and url is not None
+    )
+    return {"enabled": enabled, "url": url if enabled else None}
 
 
 @router.get("/sessions")
@@ -92,6 +105,23 @@ async def session_summary(
 ) -> dict:
     try:
         return await request.app.state.trace_service.summary(
+            user_id=user_id,
+            session_id=session_id,
+            agent_id=agent_id,
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail="会话不存在")
+
+
+@router.get("/sessions/{session_id}/operations")
+async def session_operations(
+    session_id: str,
+    request: Request,
+    user_id: str = Query(...),
+    agent_id: str | None = None,
+) -> dict:
+    try:
+        return await request.app.state.trace_service.list_operations(
             user_id=user_id,
             session_id=session_id,
             agent_id=agent_id,

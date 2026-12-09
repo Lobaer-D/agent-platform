@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ..db.models import AgentAssignment, TraceSession
+from ..db.models import AgentAssignment, AuditLog, TraceSession
 from .archive import ArchiveStore
 from .stats import summarize
 
@@ -356,3 +356,105 @@ class TraceService:
             ),
             "tools": data["tools"],
         }
+
+    async def session_bounds(
+        self,
+        *,
+        user_id: str,
+        session_id: str,
+        agent_id: str | None = None,
+    ) -> dict | None:
+        record = await self._find_live(user_id, session_id, agent_id)
+        if record is not None:
+            return {
+                "source": "live",
+                "created_at": record.created_at,
+                "ended_at": record.updated_at or record.created_at,
+            }
+        row = await self._archive.get_session(
+            session_id, user_id, agent_id
+        )
+        if row is None:
+            return None
+        return {
+            "source": "archived",
+            "created_at": row.created_at,
+            "ended_at": row.updated_at,
+        }
+
+    async def list_operations(
+        self,
+        *,
+        user_id: str,
+        session_id: str,
+        agent_id: str | None = None,
+    ) -> dict:
+        bounds = await self.session_bounds(
+            user_id=user_id, session_id=session_id, agent_id=agent_id
+        )
+        if bounds is None:
+            raise KeyError(session_id)
+        window_start = bounds["created_at"]
+        window_end = bounds["ended_at"] + timedelta(minutes=5)
+        exact_stmt = (
+            select(AuditLog)
+            .where(AuditLog.session_id == session_id)
+            .order_by(AuditLog.created_at)
+            .limit(501)
+        )
+        window_stmt = (
+            select(AuditLog)
+            .where(
+                AuditLog.session_id.is_(None),
+                AuditLog.user_id == user_id,
+                AuditLog.created_at >= window_start,
+                AuditLog.created_at <= window_end,
+            )
+            .order_by(AuditLog.created_at)
+            .limit(501)
+        )
+        exact_count_stmt = (
+            select(func.count())
+            .select_from(AuditLog)
+            .where(AuditLog.session_id == session_id)
+        )
+        window_count_stmt = (
+            select(func.count())
+            .select_from(AuditLog)
+            .where(
+                AuditLog.session_id.is_(None),
+                AuditLog.user_id == user_id,
+                AuditLog.created_at >= window_start,
+                AuditLog.created_at <= window_end,
+            )
+        )
+        async with self._session_factory() as db:
+            exact = (await db.execute(exact_stmt)).scalars().all()
+            windowed = (await db.execute(window_stmt)).scalars().all()
+            exact_count = int(await db.scalar(exact_count_stmt) or 0)
+            window_count = int(await db.scalar(window_count_stmt) or 0)
+        items = [
+            _operation_item(row, "session") for row in exact
+        ] + [
+            _operation_item(row, "time_window") for row in windowed
+        ]
+        items.sort(key=lambda item: item["created_at"])
+        total = exact_count + window_count
+        return {
+            "items": items[:500],
+            "total": total,
+            "truncated": total > 500,
+        }
+
+
+def _operation_item(row: AuditLog, correlation: str) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "action": row.action,
+        "resource_type": row.resource_type,
+        "resource_id": row.resource_id,
+        "detail": row.detail,
+        "session_id": row.session_id,
+        "correlation": correlation,
+        "created_at": row.created_at.isoformat(),
+    }
