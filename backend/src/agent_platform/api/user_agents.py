@@ -1,5 +1,6 @@
 import logging
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -19,6 +20,14 @@ from ..workspace.manager import session_workspace_id
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 logger = logging.getLogger(__name__)
+
+#: The platform's UI renders times in Beijing time. Sessions run on a UTC
+#: server, so the placeholder title is built in the same zone users see.
+DISPLAY_TIMEZONE = timezone(timedelta(hours=8))
+
+
+def _default_session_name() -> str:
+    return datetime.now(DISPLAY_TIMEZONE).strftime("%Y-%m-%d %H:%M:%S")
 
 
 async def _assignment(
@@ -183,6 +192,7 @@ async def create_agent_session(
     )
     config = SessionConfig(
         workspace_id=workspace_id,
+        name=_default_session_name(),
         chat_model_config=preset.chat_model_config,
         fallback_chat_model_config=preset.fallback_chat_model_config,
         tts_model_config=preset.tts_model_config,

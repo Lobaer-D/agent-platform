@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from tests.test_admin_agents import _seed_credential
 from tests.test_admin_users import _admin_id, _seed_agent
 from tests.test_auth_api import auth, login
@@ -115,6 +117,10 @@ async def test_platform_session_uses_admin_preset(client, app):
     )
     assert stored is not None
     assert stored.state.permission_context.mode.value == "explore"
+    # The placeholder title follows Beijing time, not the UTC server clock.
+    named_at = datetime.strptime(stored.config.name, "%Y-%m-%d %H:%M:%S")
+    beijing_now = datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
+    assert abs((named_at - beijing_now).total_seconds()) < 120
 
     sessions = await client.get(
         "/sessions/",
