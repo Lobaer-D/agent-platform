@@ -15,7 +15,7 @@ import {
   Tag,
   message,
 } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
 import {
@@ -67,6 +67,24 @@ function masked(value?: Record<string, string>) {
   );
 }
 
+function parseArgs(
+  text: string,
+  invalidMessage = '参数不是合法 JSON',
+): Record<string, unknown> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    message.error(invalidMessage);
+    return null;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    message.error('参数必须是 JSON 对象');
+    return null;
+  }
+  return parsed as Record<string, unknown>;
+}
+
 export function MarketMCPDrawer({
   marketId,
   onClose,
@@ -93,6 +111,7 @@ export function MarketMCPDrawer({
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [editForm] = Form.useForm();
+  const marketIdRef = useRef<string | null>(marketId);
 
   const currentTool = useMemo(
     () => tools.find((tool) => tool.name === selectedTool),
@@ -101,6 +120,7 @@ export function MarketMCPDrawer({
 
   const loadDetail = async (id: string) => {
     const { data } = await api.get(`/api/admin/market/mcps/${id}`);
+    if (marketIdRef.current !== id) return;
     setDetail(data.mcp);
     setBoundAgents(data.bound_agents ?? 0);
   };
@@ -113,27 +133,37 @@ export function MarketMCPDrawer({
         `/api/admin/market/mcps/${id}/tools`,
         { params: refresh ? { refresh: true } : undefined },
       );
-      setTools(data.tools ?? []);
-      setToolsError(data.error ?? '');
+      if (marketIdRef.current !== id) return;
+      if (data.error) {
+        setToolsError(data.error);
+      } else {
+        setTools(data.tools ?? []);
+        setToolsError('');
+      }
     } catch (error) {
-      setToolsError(errorMessage(error));
+      if (marketIdRef.current === id) setToolsError(errorMessage(error));
     } finally {
-      setLoadingTools(false);
+      if (marketIdRef.current === id) setLoadingTools(false);
     }
   };
 
   useEffect(() => {
+    marketIdRef.current = marketId;
     if (!marketId) return;
     setDetail(null);
     setTools([]);
     setToolsError('');
+    setLoadingTools(false);
     setResult(null);
     setSelectedTool(undefined);
     setActiveTab('overview');
     setRevealed(false);
-    void loadDetail(marketId).catch((error) =>
-      message.error(errorMessage(error)),
-    );
+    setRunning(false);
+    void loadDetail(marketId).catch((error) => {
+      if (marketIdRef.current === marketId) {
+        message.error(errorMessage(error));
+      }
+    });
     void loadTools(marketId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marketId]);
@@ -150,14 +180,12 @@ export function MarketMCPDrawer({
 
   const run = async () => {
     if (!marketId || !selectedTool) return;
+    const id = marketId;
     let payload = args;
     if (mode === 'json') {
-      try {
-        payload = JSON.parse(jsonText) as Record<string, unknown>;
-      } catch {
-        message.error('参数不是合法 JSON');
-        return;
-      }
+      const parsed = parseArgs(jsonText);
+      if (!parsed) return;
+      payload = parsed;
     }
     const missing = missingRequired(
       currentTool?.input_schema ?? {},
@@ -171,13 +199,15 @@ export function MarketMCPDrawer({
     setResult(null);
     try {
       const { data } = await api.post(
-        `/api/admin/market/mcps/${marketId}/tools/${encodeURIComponent(
+        `/api/admin/market/mcps/${id}/tools/${encodeURIComponent(
           selectedTool,
         )}/call`,
         { arguments: payload },
       );
+      if (marketIdRef.current !== id) return;
       setResult(data);
     } catch (error) {
+      if (marketIdRef.current !== id) return;
       setResult({
         ok: false,
         elapsed_ms: 0,
@@ -186,12 +216,13 @@ export function MarketMCPDrawer({
         truncated: false,
       });
     } finally {
-      setRunning(false);
+      if (marketIdRef.current === id) setRunning(false);
     }
   };
 
   const saveEdit = async () => {
     if (!marketId) return;
+    const id = marketId;
     const values = await editForm.validateFields();
     let config: unknown;
     try {
@@ -202,18 +233,21 @@ export function MarketMCPDrawer({
     }
     setSaving(true);
     try {
-      await api.put(`/api/admin/market/mcps/${marketId}`, {
+      await api.put(`/api/admin/market/mcps/${id}`, {
         name: values.name,
         description: values.description ?? '',
         config,
       });
+      if (marketIdRef.current !== id) return;
       message.success('已保存');
       setEditOpen(false);
-      await loadDetail(marketId);
-      await loadTools(marketId, true);
+      await loadDetail(id);
+      await loadTools(id, true);
       onChanged();
     } catch (error) {
-      message.error(errorMessage(error));
+      if (marketIdRef.current === id) {
+        message.error(errorMessage(error));
+      }
     } finally {
       setSaving(false);
     }
@@ -424,17 +458,12 @@ export function MarketMCPDrawer({
                         if (next === 'json') {
                           setJsonText(JSON.stringify(args, null, 2));
                         } else {
-                          try {
-                            setArgs(
-                              JSON.parse(jsonText) as Record<
-                                string,
-                                unknown
-                              >,
-                            );
-                          } catch {
-                            message.error('JSON 非法，无法切换到表单');
-                            return;
-                          }
+                          const parsed = parseArgs(
+                            jsonText,
+                            'JSON 非法，无法切换到表单',
+                          );
+                          if (!parsed) return;
+                          setArgs(parsed);
                         }
                         setMode(next);
                       }}
