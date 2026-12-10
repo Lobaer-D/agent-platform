@@ -308,6 +308,7 @@ async def add_agent_mcp_from_market(
     if any(mcp.name == name for mcp in preset.mcps):
         raise HTTPException(status_code=409, detail=f"MCP 名称已存在：{name}")
     preset.mcps.append(client)
+    preset.mcp_market_refs[name] = market.id
     row.config = preset.model_dump(mode="json")
     await session.commit()
     return {"mcp": client.model_dump(mode="json")}
@@ -330,6 +331,7 @@ async def remove_agent_mcp(
     if len(remaining) == len(preset.mcps):
         raise HTTPException(status_code=404, detail="MCP 不存在")
     preset.mcps = remaining
+    preset.mcp_market_refs.pop(mcp_name, None)
     row.config = preset.model_dump(mode="json")
     await session.commit()
     return {"removed": mcp_name}
@@ -516,6 +518,7 @@ async def add_agent_skill_from_market(
         hub_id=market.hub_id,
         card_id=market.card_id,
         version=market.version,
+        market_id=market.id,
         archive_path=_relative_archive(request, target),
         fmt=market.fmt,
     )

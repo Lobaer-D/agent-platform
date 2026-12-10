@@ -31,6 +31,8 @@ class PresetSkill(BaseModel):
     hub_id: str = ""
     card_id: str = ""
     version: str | None = None
+    # Market entry this skill was copied from; empty for direct uploads.
+    market_id: str = ""
     # Path relative to Settings.data_dir, for uploaded archives.
     archive_path: str = ""
     fmt: Literal["zip", "tar", "tar.gz"] = "zip"
@@ -58,6 +60,8 @@ class AgentPreset(BaseModel):
     # preset. Users cannot change it afterwards.
     permission_mode: PermissionModeName = "default"
     mcps: list[MCPClient] = Field(default_factory=list)
+    # Local MCP name -> market entry id. Used by the manual sync action.
+    mcp_market_refs: dict[str, str] = Field(default_factory=dict)
     skills: list[PresetSkill] = Field(default_factory=list)
 
 

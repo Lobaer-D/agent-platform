@@ -145,3 +145,43 @@ async def test_market_requires_admin(client, app):
         headers=auth(user_token),
     )
     assert response.status_code == 403
+
+
+async def test_market_binding_records_market_references(client, app):
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+
+    mcp = await client.post(
+        "/api/admin/market/mcps",
+        headers=auth(token),
+        json=_mcp_payload(),
+    )
+    mcp_id = mcp.json()["mcp"]["id"]
+    await client.post(
+        f"/api/admin/agents/{agent_id}/mcps/from-market?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": mcp_id},
+    )
+
+    skill = await client.post(
+        "/api/admin/market/skills/upload",
+        headers=auth(token),
+        data={"name": "demo", "description": ""},
+        files={"file": ("demo.zip", _skill_zip(), "application/zip")},
+    )
+    skill_id = skill.json()["skill"]["id"]
+    await client.post(
+        f"/api/admin/agents/{agent_id}/skills/from-market?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": skill_id},
+    )
+
+    preset = (
+        await client.get(
+            f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+            headers=auth(token),
+        )
+    ).json()["preset"]
+    assert preset["mcp_market_refs"] == {"filesystem": mcp_id}
+    assert preset["skills"][0]["market_id"] == skill_id
