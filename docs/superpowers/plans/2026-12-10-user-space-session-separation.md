@@ -1532,7 +1532,6 @@ export function AppSidebar() {
 "back": "返回空间列表",
 "sessionsLabel": "空间会话",
 "noSessions": "该空间还没有会话",
-"loadFailed": "空间加载失败",
 "sessionsLoadFailed": "会话加载失败"
 ```
 
@@ -1555,7 +1554,6 @@ export function AppSidebar() {
 "back": "Back to spaces",
 "sessionsLabel": "Space sessions",
 "noSessions": "No sessions in this space yet",
-"loadFailed": "Failed to load spaces",
 "sessionsLoadFailed": "Failed to load sessions"
 ```
 
