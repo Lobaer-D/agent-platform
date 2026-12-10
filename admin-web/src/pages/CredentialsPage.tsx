@@ -106,12 +106,24 @@ export function CredentialsPage() {
   };
 
   const columns: ColumnsType<Credential> = [
-    { title: '名称', render: (_, row) => row.data.name || '-' },
-    { title: '类型', render: (_, row) => <Tag>{row.data.type ?? '-'}</Tag> },
+    {
+      title: '名称',
+      render: (_, row) => row.data.name || '-',
+      sorter: (a, b) =>
+        (a.data.name ?? '').localeCompare(b.data.name ?? '', 'zh'),
+    },
+    {
+      title: '类型',
+      render: (_, row) => <Tag>{row.data.type ?? '-'}</Tag>,
+      sorter: (a, b) =>
+        (a.data.type ?? '').localeCompare(b.data.type ?? '', 'zh'),
+    },
     { title: 'ID', dataIndex: 'id', ellipsis: true },
     {
       title: '操作',
       key: 'actions',
+      width: 100,
+      fixed: 'right',
       render: (_, row) => (
         <Popconfirm title="确认删除该凭据？" onConfirm={() => remove(row)}>
           <Button size="small" danger disabled={!row.editable}>
@@ -135,7 +147,13 @@ export function CredentialsPage() {
         </Button>
       }
     >
-      <Table rowKey="id" loading={loading} columns={columns} dataSource={rows} />
+      <Table
+        rowKey="id"
+        loading={loading}
+        columns={columns}
+        dataSource={rows}
+        scroll={{ x: 'max-content' }}
+      />
       <Modal
         title="新建凭据"
         open={open}

@@ -423,8 +423,11 @@ export function HubBrowser({
       >
         <Space direction="vertical" style={{ width: '100%' }} size={12}>
           <div>
-            <Typography.Text strong>安装名称</Typography.Text>
+            <label htmlFor="hub-install-name">
+              <Typography.Text strong>安装名称</Typography.Text>
+            </label>
             <Input
+              id="hub-install-name"
               value={installName}
               onChange={(event) => setInstallName(event.target.value)}
               placeholder={installing?.name}
@@ -432,8 +435,11 @@ export function HubBrowser({
           </div>
           {isMcp && installValues ? (
             <div>
-              <Typography.Text strong>参数（JSON）</Typography.Text>
+              <label htmlFor="hub-install-values">
+                <Typography.Text strong>参数（JSON）</Typography.Text>
+              </label>
               <Input.TextArea
+                id="hub-install-values"
                 rows={6}
                 value={installValues}
                 onChange={(event) => setInstallValues(event.target.value)}

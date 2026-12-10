@@ -22,4 +22,13 @@ i18n.use(LanguageDetector)
 		},
 	});
 
+// Keep `<html lang>` in sync with the active language: screen readers use it
+// to pick a pronunciation, and the document ships as zh-CN by default.
+function applyHtmlLang(language: string) {
+	document.documentElement.lang = language.startsWith('zh') ? 'zh-CN' : 'en';
+}
+
+applyHtmlLang(i18n.language);
+i18n.on('languageChanged', applyHtmlLang);
+
 export default i18n;

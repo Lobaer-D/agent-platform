@@ -1,11 +1,7 @@
 import { Collapse, Empty, Tag, Timeline, Typography } from 'antd';
 
 import type { TraceOperation } from '@/api/traces';
-
-function formatTime(value?: string | null) {
-  if (!value) return '-';
-  return value.replace('T', ' ').slice(0, 19);
-}
+import { formatDateTime } from '@/utils/datetime';
 
 interface OperationsTimelineProps {
   items: TraceOperation[];
@@ -43,7 +39,7 @@ export function OperationsTimeline({
                 <Tag style={{ marginLeft: 8 }}>时间窗口</Tag>
               )}
               <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-                {formatTime(operation.created_at)}
+                {formatDateTime(operation.created_at)}
               </Typography.Text>
               {operation.resource_id && (
                 <div>

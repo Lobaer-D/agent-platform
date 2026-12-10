@@ -24,7 +24,7 @@ export function AdminLayout() {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider theme="dark" width={208}>
+      <Sider theme="dark" width={208} breakpoint="lg" collapsedWidth={0}>
         <div style={{ color: '#fff', padding: 20, fontWeight: 600 }}>
           智能体平台
         </div>
@@ -72,7 +72,7 @@ export function AdminLayout() {
             </Button>
           </Space>
         </Header>
-        <Content style={{ padding: 24 }}>
+        <Content style={{ padding: 'clamp(12px, 3vw, 24px)' }}>
           <Outlet />
         </Content>
       </Layout>

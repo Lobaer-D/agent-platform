@@ -2,6 +2,7 @@ import { Card, Input, Select, Space, Table, Tag, message } from 'antd';
 import { useEffect, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
+import { formatDateTime } from '@/utils/datetime';
 
 interface AuditLog {
   id: string;
@@ -31,12 +32,14 @@ export function AuditPage() {
   const [page, setPage] = useState(1);
   const [action, setAction] = useState<string | undefined>();
   const [userId, setUserId] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const load = async (
     nextPage = page,
     nextAction = action,
     nextUser = userId,
   ) => {
+    setLoading(true);
     try {
       const { data } = await api.get('/api/admin/audit-logs', {
         params: {
@@ -51,6 +54,8 @@ export function AuditPage() {
       setPage(nextPage);
     } catch (error) {
       message.error(errorMessage(error));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -85,19 +90,28 @@ export function AuditPage() {
       </Space>
       <Table
         rowKey="id"
+        loading={loading}
         dataSource={rows}
+        scroll={{ x: 'max-content' }}
         pagination={{
           current: page,
           total,
           pageSize: 20,
           onChange: (next) => load(next),
         }}
+        expandable={{
+          rowExpandable: (row) => row.detail != null,
+          expandedRowRender: (row) => (
+            <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+              {JSON.stringify(row.detail, null, 2)}
+            </pre>
+          ),
+        }}
         columns={[
           {
             title: '时间',
             dataIndex: 'created_at',
-            render: (v: string | null) =>
-              v?.replace('T', ' ').slice(0, 19) ?? '-',
+            render: (v: string | null) => formatDateTime(v),
           },
           { title: '用户', dataIndex: 'username' },
           {

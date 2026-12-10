@@ -1,5 +1,5 @@
-import { Card, Col, Row, Statistic, Table, message } from 'antd';
-import { useEffect, useState } from 'react';
+import { Alert, Button, Card, Col, Row, Statistic, Table, message } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
 
@@ -15,47 +15,75 @@ interface Overview {
 
 export function DashboardPage() {
   const [data, setData] = useState<Overview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await api.get('/api/admin/stats/overview');
+      setData(response.data);
+    } catch (err) {
+      const text = errorMessage(err);
+      setError(text);
+      message.error(text);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    void api
-      .get('/api/admin/stats/overview')
-      .then((response) => setData(response.data))
-      .catch((error) => message.error(errorMessage(error)));
-  }, []);
+    void load();
+  }, [load]);
 
   return (
     <div>
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          message="概览加载失败"
+          description={error}
+          action={
+            <Button size="small" onClick={() => void load()}>
+              重试
+            </Button>
+          }
+          style={{ marginBottom: 16 }}
+        />
+      )}
       <Row gutter={16}>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
-            <Statistic title="用户总数" value={data?.users_total ?? 0} />
+            <Statistic title="用户总数" value={data ? data.users_total : '—'} loading={loading} />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
-            <Statistic title="活跃用户" value={data?.users_active ?? 0} />
+            <Statistic title="活跃用户" value={data ? data.users_active : '—'} loading={loading} />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
-            <Statistic title="智能体" value={data?.agents_total ?? 0} />
+            <Statistic title="智能体" value={data ? data.agents_total : '—'} loading={loading} />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
-            <Statistic title="分配关系" value={data?.assignments_total ?? 0} />
+            <Statistic title="分配关系" value={data ? data.assignments_total : '—'} loading={loading} />
           </Card>
         </Col>
       </Row>
       <Row gutter={16} style={{ marginTop: 16 }}>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
-            <Statistic title="今日登录" value={data?.today_logins ?? 0} />
+            <Statistic title="今日登录" value={data ? data.today_logins : '—'} loading={loading} />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
-            <Statistic title="今日聊天提交" value={data?.today_chats ?? 0} />
+            <Statistic title="今日聊天提交" value={data ? data.today_chats : '—'} loading={loading} />
           </Card>
         </Col>
       </Row>

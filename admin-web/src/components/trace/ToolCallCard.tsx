@@ -1,5 +1,6 @@
 import type { CollapseProps } from 'antd';
 import { Collapse, Tag, Typography } from 'antd';
+import type { CSSProperties } from 'react';
 
 import type { TraceContentBlock } from '@/api/traces';
 
@@ -52,6 +53,30 @@ function durationMs(
   return Math.max(0, end - start);
 }
 
+/** Collapse header with a copy action; stops the click from toggling the panel. */
+function SectionLabel({ text, copyText }: { text: string; copyText: string }) {
+  return (
+    <span
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <span>{text}</span>
+      <Typography.Text
+        type="secondary"
+        copyable={{ text: copyText, tooltips: ['复制', '已复制'] }}
+      />
+    </span>
+  );
+}
+
+const preStyle: CSSProperties = {
+  margin: 0,
+  whiteSpace: 'pre-wrap',
+  wordBreak: 'break-word',
+  maxHeight: 320,
+  overflow: 'auto',
+};
+
 export function ToolCallCard({
   call,
   result,
@@ -65,21 +90,21 @@ export function ToolCallCard({
   const items: CollapseProps['items'] = [
     {
       key: 'input',
-      label: '参数',
-      children: (
-        <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-          {pretty(call.input ?? '')}
-        </pre>
-      ),
+      label: <SectionLabel text="参数" copyText={pretty(call.input ?? '')} />,
+      children: <pre style={preStyle}>{pretty(call.input ?? '')}</pre>,
     },
     {
       key: 'output',
-      label: '输出',
+      label: (
+        <SectionLabel
+          text="输出"
+          copyText={pretty(result?.output ?? '（无结果）')}
+        />
+      ),
       children: (
         <pre
           style={{
-            margin: 0,
-            whiteSpace: 'pre-wrap',
+            ...preStyle,
             ...(failed ? { color: '#cf1322' } : {}),
           }}
         >

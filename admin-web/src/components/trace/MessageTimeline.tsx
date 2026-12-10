@@ -1,12 +1,8 @@
 import { Collapse, Empty, Tag, Typography } from 'antd';
 
 import type { TraceContentBlock, TraceMessage } from '@/api/traces';
+import { formatDateTime } from '@/utils/datetime';
 import { ToolCallCard } from './ToolCallCard';
-
-function formatTime(value?: string | null) {
-  if (!value) return '';
-  return value.replace('T', ' ').slice(0, 19);
-}
 
 export function MessageTimeline({ messages }: { messages: TraceMessage[] }) {
   if (messages.length === 0) {
@@ -35,7 +31,7 @@ export function MessageTimeline({ messages }: { messages: TraceMessage[] }) {
           </Typography.Text>
           <Tag style={{ marginLeft: 8 }}>{message.role}</Tag>
           <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-            {formatTime(message.created_at)}
+            {formatDateTime(message.created_at)}
           </Typography.Text>
           <div style={{ marginTop: 8 }}>
             {message.content.map((block, index) => {

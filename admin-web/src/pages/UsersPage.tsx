@@ -15,6 +15,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
+import { formatDateTime } from '@/utils/datetime';
 
 interface AdminUser {
   id: string;
@@ -170,12 +171,13 @@ export function UsersPage() {
     {
       title: '最近登录',
       dataIndex: 'last_login_at',
-      render: (value: string | null) =>
-        value?.replace('T', ' ').slice(0, 19) ?? '-',
+      render: (value: string | null) => formatDateTime(value),
     },
     {
       title: '操作',
       key: 'actions',
+      width: 150,
+      fixed: 'right',
       render: (_, user) => (
         <Space wrap>
           <Button size="small" onClick={() => openAssign(user)}>
@@ -221,6 +223,7 @@ export function UsersPage() {
         loading={loading}
         columns={columns}
         dataSource={rows}
+        scroll={{ x: 'max-content' }}
         pagination={{
           current: page,
           total,

@@ -1,5 +1,6 @@
 import { PlusOutlined } from '@ant-design/icons';
 import {
+  Alert,
   Button,
   Card,
   Form,
@@ -40,16 +41,21 @@ export function AgentsPage() {
   const [rows, setRows] = useState<AgentItem[]>([]);
   const [configuring, setConfiguring] = useState<ConfiguredAgent | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [createForm] = Form.useForm();
 
   const load = async () => {
     setLoading(true);
+    setError('');
     try {
       const { data } = await api.get('/api/admin/agents');
       setRows(data.items);
-    } catch (error) {
-      message.error(errorMessage(error));
+    } catch (err) {
+      const text = errorMessage(err);
+      setError(text);
+      message.error(text);
     } finally {
       setLoading(false);
     }
@@ -60,7 +66,14 @@ export function AgentsPage() {
   }, []);
 
   const createAgent = async () => {
-    const values = await createForm.validateFields();
+    if (creating) return;
+    let values: { name: string; system_prompt?: string };
+    try {
+      values = await createForm.validateFields();
+    } catch {
+      return;
+    }
+    setCreating(true);
     try {
       const { data } = await api.post('/agent/', values);
       setCreateOpen(false);
@@ -77,6 +90,8 @@ export function AgentsPage() {
       }
     } catch (error) {
       message.error(errorMessage(error));
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -90,7 +105,12 @@ export function AgentsPage() {
   };
 
   const columns: ColumnsType<AgentItem> = [
-    { title: '名称', dataIndex: 'name' },
+    {
+      title: '名称',
+      dataIndex: 'name',
+      ellipsis: true,
+      sorter: (a, b) => a.name.localeCompare(b.name, 'zh'),
+    },
     {
       title: '默认模型',
       key: 'model',
@@ -101,10 +121,16 @@ export function AgentsPage() {
           <Tag color="red">未绑定</Tag>
         ),
     },
-    { title: '已分配用户', dataIndex: 'assigned_users' },
+    {
+      title: '已分配用户',
+      dataIndex: 'assigned_users',
+      sorter: (a, b) => a.assigned_users - b.assigned_users,
+    },
     {
       title: '操作',
       key: 'actions',
+      width: 150,
+      fixed: 'right',
       render: (_, agent) => (
         <Space>
           <Button
@@ -141,18 +167,37 @@ export function AgentsPage() {
         </Button>
       }
     >
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          message="加载智能体失败"
+          description={error}
+          action={
+            <Button size="small" onClick={() => void load()}>
+              重试
+            </Button>
+          }
+          style={{ marginBottom: 16 }}
+        />
+      )}
       <Table
         rowKey={(row) => `${row.owner_id}:${row.agent_id}`}
         loading={loading}
         columns={columns}
         dataSource={rows}
+        scroll={{ x: 640 }}
       />
 
       <Modal
         title="新建智能体"
         open={createOpen}
-        onOk={createAgent}
-        onCancel={() => setCreateOpen(false)}
+        confirmLoading={creating}
+        onOk={() => void createAgent()}
+        onCancel={() => {
+          setCreateOpen(false);
+          createForm.resetFields();
+        }}
       >
         <Form form={createForm} layout="vertical">
           <Form.Item name="name" label="名称" rules={[{ required: true }]}>
