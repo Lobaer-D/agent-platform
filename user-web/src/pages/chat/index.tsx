@@ -1,25 +1,22 @@
-import { ChevronDown, MessageSquareDashed, Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { MessageSquareDashed, Plus } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { ChatViewport } from './ChatViewport';
-import type { SessionRecord } from '@/api';
-import { getUserId } from '@/api/client';
-import { createPlatformSession, type Space } from '@/api/platform';
+import { createPlatformSession } from '@/api/platform';
 import { DeleteDialog } from '@/components/dialog/DeleteDialog';
 import { RenameSessionDialog } from '@/components/dialog/RenameSessionDialog';
-import { SpaceNameDialog } from '@/components/dialog/SpaceNameDialog';
 import { AgentSelect } from '@/components/select/AgentSelect';
-import { SpaceList } from '@/components/space/SpaceList';
+import { SessionGroup } from '@/components/session/SessionGroup';
 import { ChatTourController } from '@/components/tour/ChatTourController';
 import { Button } from '@/components/ui/button';
 import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Empty, EmptyHeader, EmptyTitle, EmptyMedia } from '@/components/ui/empty';
+	Empty,
+	EmptyDescription,
+	EmptyHeader,
+	EmptyMedia,
+	EmptyTitle,
+} from '@/components/ui/empty';
 import {
 	Sidebar,
 	SidebarContent,
@@ -32,29 +29,27 @@ import {
 } from '@/components/ui/sidebar';
 import { AudioProvider } from '@/context/AudioContext';
 import { useAgents } from '@/hooks/useAgents';
+import { useSessionActions } from '@/hooks/useSessionActions';
 import { useSessions } from '@/hooks/useSessions';
 import { useSpaces } from '@/hooks/useSpaces';
 import { useTranslation } from '@/i18n/useI18n.ts';
 import { clearClientExternalToolSelection } from '@/lib/client-external-tool-store';
+import { groupSessions } from '@/lib/session-groups';
 
 /**
  * The chat page's outer shell. Responsibilities split cleanly:
  *
  * - **This component** owns *which* `(agent, session)` is being
  *   viewed. The URL is the single source of truth: every selection
- *   (agent dropdown, session row, team member, new session) is a
- *   ``navigate(...)`` call. State is derived from ``useParams``,
- *   never duplicated in React state. Renders the main left sidebar
- *   (agent picker + session list + create/rename/delete actions) and
- *   computes the ``effective`` ids to feed the chat viewport.
+ *   (agent dropdown, session row, new session) is a ``navigate(...)``
+ *   call. State is derived from ``useParams``, never duplicated in
+ *   React state.
  * - **`ChatViewport`** owns *what* to render for that pair: messages,
  *   model selector, permission mode, workspace drawer, team sidebar.
  *
- * Splitting along this seam means switching between the leader's
- * session and a focused team member is just a prop change for the
- * viewport — the leader's session list stays anchored in this outer
- * sidebar. Driving everything off URL also gets us browser back /
- * forward, shareable links, and refresh-preserving state for free.
+ * This page only lists temporary and legacy sessions. Sessions that
+ * belong to a space live on the separate spaces page; a URL that points
+ * at one is redirected there so old links keep working.
  *
  * @returns The chat page JSX.
  */
@@ -81,42 +76,73 @@ const ChatPageInner = () => {
 		update: updateSession,
 		remove: removeSession,
 	} = useSessions(urlAgentId ?? null);
-
 	const {
 		spaces,
 		loading: spacesLoading,
 		refetch: refetchSpaces,
-		create: createSpace,
-		rename: renameSpace,
-		remove: removeSpace,
 	} = useSpaces(urlAgentId ?? null);
 
-	const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
-	const [renameSpaceTarget, setRenameSpaceTarget] = useState<Space | null>(null);
-	const [deleteSpaceTarget, setDeleteSpaceTarget] = useState<Space | null>(null);
-
 	const { isMobile, setOpen, setOpenMobile } = useSidebar();
-	const [renameOpen, setRenameOpen] = useState(false);
-	const [renameSession, setRenameSession] = useState<SessionRecord | null>(null);
-	const [deleteSessionOpen, setDeleteSessionOpen] = useState(false);
-	const [sessionToDelete, setSessionToDelete] = useState<SessionRecord | null>(null);
 
-	const currentView = sessions.find((v) => v.session.id === urlSessionId) ?? null;
+	const spaceIds = useMemo(() => new Set(spaces.map((space) => space.id)), [spaces]);
+	// Space-owned sessions belong to the spaces page. Keep fetching spaces
+	// here only to filter them out of the chat list.
+	const visibleSessions = useMemo(
+		() =>
+			sessions.filter(
+				(view) => !spaceIds.has(view.session.config.workspace_id ?? ''),
+			),
+		[sessions, spaceIds],
+	);
+
+	const currentView =
+		visibleSessions.find((v) => v.session.id === urlSessionId) ?? null;
 	// Show a per-origin icon only when sessions actually mix sources —
 	// a uniform list needs no disambiguation.
-	const showSourceIcons = new Set(sessions.map((v) => v.session.origin.type)).size > 1;
+	const showSourceIcons =
+		new Set(visibleSessions.map((v) => v.session.origin.type)).size > 1;
+	const { temporary, legacy } = groupSessions(spaces, visibleSessions);
+
+	// A URL pointing at a space session (old bookmark, shared link) is
+	// handed to the spaces page instead of silently opening another chat.
+	const urlSessionIsSpace = useMemo(() => {
+		if (!urlSessionId) return false;
+		const workspaceId = sessions.find((v) => v.session.id === urlSessionId)
+			?.session.config.workspace_id;
+		return Boolean(workspaceId && spaceIds.has(workspaceId));
+	}, [urlSessionId, sessions, spaceIds]);
+
+	useEffect(() => {
+		if (!urlAgentId || !urlSessionId || spacesLoading || !urlSessionIsSpace) {
+			return;
+		}
+		const workspaceId = sessions.find((v) => v.session.id === urlSessionId)
+			?.session.config.workspace_id;
+		if (workspaceId) {
+			navigate(`/spaces/${urlAgentId}/${workspaceId}/${urlSessionId}`, {
+				replace: true,
+			});
+		}
+	}, [
+		urlAgentId,
+		urlSessionId,
+		spacesLoading,
+		urlSessionIsSpace,
+		sessions,
+		navigate,
+	]);
 
 	// "Inner focus" — when the URL carries a third `:memberId` segment
 	// the user is drilling into a team member's chat. The main sidebar
 	// stays anchored on the outer (leader) session; only the chat
-	// viewport follows this inner focus. When `urlMemberId` is
-	// undefined or doesn't resolve to a known team member, the inner
-	// focus collapses back to the outer (leader) session.
+	// viewport follows this inner focus.
 	const focusedMember = urlMemberId
 		? (currentView?.team?.members.find((m) => m.agent.id === urlMemberId) ?? null)
 		: null;
 	const effectiveAgentId =
-		focusedMember && focusedMember.session_id ? focusedMember.agent.id : (urlAgentId ?? null);
+		focusedMember && focusedMember.session_id
+			? focusedMember.agent.id
+			: (urlAgentId ?? null);
 	const effectiveSessionId =
 		focusedMember && focusedMember.session_id
 			? focusedMember.session_id
@@ -126,12 +152,14 @@ const ChatPageInner = () => {
 
 	// Remember where the user was, so coming back to a bare `/chat` —
 	// from another page, or from a new tab — reopens it instead of
-	// making them pick the same pair again.
+	// making them pick the same pair again. Space sessions are skipped:
+	// they belong to the spaces page.
 	useEffect(() => {
 		if (!urlAgentId || !urlSessionId) return;
+		if (!visibleSessions.some((v) => v.session.id === urlSessionId)) return;
 		localStorage.setItem(LAST_AGENT_KEY, urlAgentId);
 		localStorage.setItem(LAST_SESSION_KEY, urlSessionId);
-	}, [urlAgentId, urlSessionId]);
+	}, [urlAgentId, urlSessionId, visibleSessions]);
 
 	// Redirect: URL is missing an agent → reopen the last one viewed,
 	// falling back to the first, and rewrite the URL in-place (replace
@@ -145,73 +173,36 @@ const ChatPageInner = () => {
 
 	// Redirect: URL has an agent but no session, or its sessionId no
 	// longer exists for this agent → reopen the last session viewed
-	// under *this* agent, falling back to the first available one.
+	// under *this* agent, falling back to the first temporary session.
 	useEffect(() => {
-		if (!urlAgentId || sessions.length === 0) return;
-		const matches = urlSessionId && sessions.some((v) => v.session.id === urlSessionId);
+		if (!urlAgentId || urlSessionIsSpace || visibleSessions.length === 0) return;
+		const matches =
+			urlSessionId && visibleSessions.some((v) => v.session.id === urlSessionId);
 		if (matches) return;
 		const remembered =
 			localStorage.getItem(LAST_AGENT_KEY) === urlAgentId
 				? localStorage.getItem(LAST_SESSION_KEY)
 				: null;
-		const view = sessions.find((v) => v.session.id === remembered) ?? sessions[0];
+		const view =
+			visibleSessions.find((v) => v.session.id === remembered) ??
+			visibleSessions[0];
 		navigate(`/chat/${urlAgentId}/${view.session.id}`, { replace: true });
-	}, [urlAgentId, urlSessionId, sessions, navigate]);
-
-	// Space selection is remembered per (user, agent) so switching
-	// agents doesn't leak a space id from a different agent.
-	const spaceKey = urlAgentId ? `chat_space_${getUserId()}_${urlAgentId}` : null;
-
-	useEffect(() => {
-		if (!spaceKey) return;
-		setSelectedSpaceId(localStorage.getItem(spaceKey));
-	}, [spaceKey]);
-
-	// Opening a session that belongs to a space makes that space the
-	// current selection, keeping "new session" consistent with what the
-	// user is looking at.
-	useEffect(() => {
-		if (!urlSessionId) return;
-		const workspaceId = sessions.find((v) => v.session.id === urlSessionId)
-			?.session.config.workspace_id;
-		if (workspaceId && spaces.some((space) => space.id === workspaceId)) {
-			setSelectedSpaceId(workspaceId);
-			if (spaceKey) localStorage.setItem(spaceKey, workspaceId);
-		}
-	}, [urlSessionId, sessions, spaces, spaceKey]);
-
-	// The persisted space may have been deleted or may belong to another
-	// agent; once spaces load, drop a selection that no longer exists so
-	// "new session" doesn't 404 against a stale id.
-	useEffect(() => {
-		if (spacesLoading || !selectedSpaceId) return;
-		if (spaces.some((space) => space.id === selectedSpaceId)) return;
-		setSelectedSpaceId(null);
-		if (spaceKey) localStorage.removeItem(spaceKey);
-	}, [spacesLoading, spaces, selectedSpaceId, spaceKey]);
+	}, [urlAgentId, urlSessionId, urlSessionIsSpace, visibleSessions, navigate]);
 
 	/**
-	 * Ask the platform to create a session from the admin preset. The
-	 * server owns the model, MCP, skill, knowledge and voice config;
-	 * the user only starts a conversation.
+	 * Ask the platform to create a temporary session from the admin
+	 * preset. The server owns the model, MCP, skill, knowledge and voice
+	 * config; the user only starts a conversation.
 	 */
-	const handleCreateSession = async (spaceId?: string) => {
+	const handleCreateSession = async () => {
 		if (!urlAgentId) return;
 		try {
-			const res = await createPlatformSession(urlAgentId, spaceId);
+			const res = await createPlatformSession(urlAgentId);
 			// The platform endpoint is not backed by `useSessions().create`,
 			// so refresh the shared cache before navigating. Otherwise the
 			// redirect effect above doesn't see the new id in `sessions` and
-			// bounces the URL back to the previous session. Refresh spaces
-			// first too, so selecting the returned (possibly new temporary)
-			// space isn't immediately discarded by the stale-selection guard.
+			// bounces the URL back to the previous session.
 			await Promise.all([refetchSessions(), refetchSpaces()]);
-			// Temporary sessions have no space; keep the current selection so
-			// the main "new session" button still targets the chosen space.
-			if (res.space_id) {
-				setSelectedSpaceId(res.space_id);
-				if (spaceKey) localStorage.setItem(spaceKey, res.space_id);
-			}
 			navigate(`/chat/${urlAgentId}/${res.session_id}`);
 		} catch (error) {
 			// `client` already toasts the backend detail (including the
@@ -220,59 +211,10 @@ const ChatPageInner = () => {
 		}
 	};
 
-	const handleCreateSpace = async () => {
-		if (!urlAgentId) return;
-		try {
-			const space = await createSpace();
-			// Mirror the session handler: refresh spaces before selecting so
-			// the stale-selection guard sees the new space.
-			await refetchSpaces();
-			setSelectedSpaceId(space.id);
-			if (spaceKey) localStorage.setItem(spaceKey, space.id);
-		} catch (error) {
-			console.error(error);
-			return;
-		}
-	};
-
-	const handleRenameSpace = async (name: string) => {
-		if (!renameSpaceTarget) return;
-		try {
-			await renameSpace(renameSpaceTarget.id, name);
-			await refetchSpaces();
-		} catch (error) {
-			console.error(error);
-			return;
-		}
-	};
-
-	const handleDeleteSpace = async () => {
-		if (!deleteSpaceTarget) return;
-		try {
-			await removeSpace(deleteSpaceTarget.id);
-		} catch {
-			// The client already toasted the 409 reason; the dialog
-			// will still close because `DeleteDialog` resolves after
-			// `onConfirm` returns.
-			return;
-		}
-		if (selectedSpaceId === deleteSpaceTarget.id) {
-			setSelectedSpaceId(null);
-			if (spaceKey) localStorage.removeItem(spaceKey);
-		}
-		await refetchSpaces();
-	};
-
-	const handleSelectSpace = (spaceId: string) => {
-		setSelectedSpaceId(spaceId);
-		if (spaceKey) localStorage.setItem(spaceKey, spaceId);
-	};
-
 	const handleDeleteSession = async (sessionId: string) => {
 		await removeSession(sessionId);
 		// Session counts and auto-created spaces are derived server-side,
-		// so refresh the space list to keep badges accurate and let the
-		// backend lazily clean up now-empty temporary spaces.
+		// so refresh the space list to keep badges accurate.
 		await refetchSpaces();
 		if (urlAgentId) clearClientExternalToolSelection(urlAgentId, sessionId);
 		// If we just removed the session the URL is pointing at, fall
@@ -283,15 +225,14 @@ const ChatPageInner = () => {
 		}
 	};
 
-	const requestDeleteSession = (session: SessionRecord) => {
-		setSessionToDelete(session);
-		setDeleteSessionOpen(true);
-	};
-
-	const handleRenameConfirm = async (name: string) => {
-		if (!renameSession) return;
-		await updateSession(renameSession.id, { name });
-	};
+	const sessionActions = useSessionActions({
+		onRename: async (session, name) => {
+			await updateSession(session.id, { name });
+		},
+		onDelete: async (session) => {
+			await handleDeleteSession(session.id);
+		},
+	});
 
 	return (
 		<div className="flex h-full w-full p-2 gap-2">
@@ -323,88 +264,66 @@ const ChatPageInner = () => {
 					</SidebarGroup>
 					<SidebarGroup className="mt-5 min-h-0 flex-1 px-2 py-0">
 						<SidebarGroupLabel className="justify-between">
-							{t('chat.space.label')}
+							{t('chat.session.label')}
 							<span className="text-[10px] text-text-data font-mono">
-								{spaces.length}
+								{visibleSessions.length}
 							</span>
 						</SidebarGroupLabel>
 						<SidebarGroupContent className="flex min-h-0 flex-1 flex-col">
-							<SidebarMenu className="mb-2 flex flex-col gap-2">
-								<div className="flex gap-2">
-									<Button
-										id="tour-create-session"
-										className="flex-1"
-										onClick={() =>
-											void handleCreateSession(selectedSpaceId ?? undefined)
-										}
-									>
-										<Plus />
-										{t('chat.newSession')}
-									</Button>
-									<DropdownMenu>
-										<DropdownMenuTrigger asChild>
-											<Button
-												variant="outline"
-												size="icon"
-												aria-label={t('chat.space.newTemporarySession')}
-											>
-												<ChevronDown />
-											</Button>
-										</DropdownMenuTrigger>
-										<DropdownMenuContent align="end">
-											<DropdownMenuItem
-												onClick={() => void handleCreateSession(undefined)}
-											>
-												<Plus />
-												{t('chat.space.newTemporarySession')}
-											</DropdownMenuItem>
-										</DropdownMenuContent>
-									</DropdownMenu>
-								</div>
+							<SidebarMenu className="mb-2">
 								<Button
-									variant="outline"
-									onClick={() => void handleCreateSpace()}
+									id="tour-create-session"
+									onClick={() => void handleCreateSession()}
 								>
 									<Plus />
-									{t('chat.space.newSpace')}
+									{t('chat.newSession')}
 								</Button>
 							</SidebarMenu>
 							<div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-								{spaces.length === 0 && sessions.length === 0 ? (
+								{visibleSessions.length === 0 ? (
 									<Empty className="border-none py-4 min-h-50">
 										<EmptyHeader>
 											<EmptyMedia variant="icon">
 												<MessageSquareDashed />
 											</EmptyMedia>
-											<EmptyTitle>{t('chat.space.empty')}</EmptyTitle>
+											<EmptyTitle>{t('chat.session.emptyTitle')}</EmptyTitle>
+											<EmptyDescription>
+												{t('chat.session.emptyHasAgent')}
+											</EmptyDescription>
 										</EmptyHeader>
 									</Empty>
 								) : (
 									<SidebarMenu>
-										<SpaceList
-											spaces={spaces}
-											sessions={sessions}
-											activeSessionId={urlSessionId ?? null}
-											selectedSpaceId={selectedSpaceId}
-											showSourceIcons={showSourceIcons}
-											onSelectSpace={handleSelectSpace}
-											onOpenSession={(session) => {
-												navigate(`/chat/${urlAgentId}/${session.id}`);
-												setOpenMobile(false);
-											}}
-											onNewSession={(spaceId) =>
-												void handleCreateSession(spaceId)
-											}
-											onRenameSpace={(space) => setRenameSpaceTarget(space)}
-											onDeleteSpace={(space) => setDeleteSpaceTarget(space)}
-											onRenameSession={(session) => {
-												setRenameSession(session);
-												setRenameOpen(true);
-											}}
-											onDeleteSession={(session) =>
-												requestDeleteSession(session)
-											}
-										/>
+										{temporary.length > 0 && (
+											<SessionGroup
+												label={t('chat.space.temporary')}
+												views={temporary}
+												activeSessionId={urlSessionId ?? null}
+												showSourceIcons={showSourceIcons}
+												badgePattern="HH:mm"
+												onOpenSession={(session) => {
+													navigate(`/chat/${urlAgentId}/${session.id}`);
+													setOpenMobile(false);
+												}}
+												onRenameSession={sessionActions.openRename}
+												onDeleteSession={sessionActions.openDelete}
+											/>
+										)}
+										{legacy.length > 0 && (
+											<SessionGroup
+												label={t('chat.space.legacy')}
+												views={legacy}
+												activeSessionId={urlSessionId ?? null}
+												showSourceIcons={showSourceIcons}
+												badgePattern="MMM dd"
+												onOpenSession={(session) => {
+													navigate(`/chat/${urlAgentId}/${session.id}`);
+													setOpenMobile(false);
+												}}
+												onRenameSession={sessionActions.openRename}
+												onDeleteSession={sessionActions.openDelete}
+											/>
+										)}
 									</SidebarMenu>
 								)}
 							</div>
@@ -420,59 +339,43 @@ const ChatPageInner = () => {
 				/>
 			</div>
 			<RenameSessionDialog
-				open={renameOpen}
-				onOpenChange={setRenameOpen}
-				currentName={renameSession?.config.name ?? renameSession?.id ?? ''}
-				onConfirm={handleRenameConfirm}
+				open={sessionActions.renameTarget !== null}
+				onOpenChange={(open) => {
+					if (!open) sessionActions.closeRename();
+				}}
+				currentName={
+					sessionActions.renameTarget?.config.name ??
+					sessionActions.renameTarget?.id ??
+					''
+				}
+				onConfirm={sessionActions.confirmRename}
 			/>
 			<DeleteDialog
-				open={deleteSessionOpen}
-				onOpenChange={setDeleteSessionOpen}
+				open={sessionActions.deleteTarget !== null}
+				onOpenChange={(open) => {
+					if (!open) sessionActions.closeDelete();
+				}}
 				title={t('common.deleteTitle', {
 					entity: t('dialog-session-delete.entity'),
 					name: (() => {
-						const raw = sessionToDelete?.config.name || sessionToDelete?.id || '';
+						const raw =
+							sessionActions.deleteTarget?.config.name ||
+							sessionActions.deleteTarget?.id ||
+							'';
 						return raw.length > 30 ? `${raw.slice(0, 30)}…` : raw;
 					})(),
 				})}
 				description={t('common.deleteDescription')}
 				confirmLabel={t('dialog-session-delete.confirm')}
-				onConfirm={async () => {
-					if (sessionToDelete) {
-						await handleDeleteSession(sessionToDelete.id);
-					}
-				}}
+				onConfirm={sessionActions.confirmDelete}
 			/>
 			<ChatTourController
 				agentsCount={agents.length}
-				sessionsCount={sessions.length}
+				sessionsCount={visibleSessions.length}
 				onEnsureSidebarOpen={() => {
 					setOpen(true);
 					setOpenMobile(true);
 				}}
-			/>
-			<SpaceNameDialog
-				open={renameSpaceTarget !== null}
-				onOpenChange={(open) => {
-					if (!open) setRenameSpaceTarget(null);
-				}}
-				title={t('chat.space.renameTitle')}
-				description={t('chat.space.renameDescription')}
-				label={t('chat.space.nameLabel')}
-				placeholder={t('chat.space.namePlaceholder')}
-				currentName={renameSpaceTarget?.name ?? ''}
-				onConfirm={handleRenameSpace}
-			/>
-			<DeleteDialog
-				open={deleteSpaceTarget !== null}
-				onOpenChange={(open) => {
-					if (!open) setDeleteSpaceTarget(null);
-				}}
-				title={t('chat.space.deleteTitle')}
-				description={t('chat.space.deleteDescription', {
-					name: deleteSpaceTarget?.name ?? '',
-				})}
-				onConfirm={handleDeleteSpace}
 			/>
 		</div>
 	);
