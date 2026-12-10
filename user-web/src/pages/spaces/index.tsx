@@ -106,6 +106,9 @@ const SpacesPageInner = () => {
 				`/spaces/${urlAgentId}/${urlSpaceId}/${spaceSessions[0].session.id}`,
 				{ replace: true },
 			);
+			// Mobile: auto-opening a session puts it in the chat area, so the
+			// offcanvas must not stay over it.
+			setOpenMobile(false);
 		}
 	}, [
 		urlAgentId,
@@ -114,6 +117,7 @@ const SpacesPageInner = () => {
 		spaceSessions,
 		sessionsLoading,
 		navigate,
+		setOpenMobile,
 	]);
 
 	const space = urlSpaceId
