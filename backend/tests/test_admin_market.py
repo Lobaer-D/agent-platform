@@ -157,12 +157,14 @@ async def test_market_binding_records_market_references(client, app):
         headers=auth(token),
         json=_mcp_payload(),
     )
+    assert mcp.status_code == 201, mcp.text
     mcp_id = mcp.json()["mcp"]["id"]
-    await client.post(
+    bound_mcp = await client.post(
         f"/api/admin/agents/{agent_id}/mcps/from-market?owner_id={admin_id}",
         headers=auth(token),
         json={"market_id": mcp_id},
     )
+    assert bound_mcp.status_code == 200, bound_mcp.text
 
     skill = await client.post(
         "/api/admin/market/skills/upload",
@@ -170,12 +172,14 @@ async def test_market_binding_records_market_references(client, app):
         data={"name": "demo", "description": ""},
         files={"file": ("demo.zip", _skill_zip(), "application/zip")},
     )
+    assert skill.status_code == 201, skill.text
     skill_id = skill.json()["skill"]["id"]
-    await client.post(
+    bound_skill = await client.post(
         f"/api/admin/agents/{agent_id}/skills/from-market?owner_id={admin_id}",
         headers=auth(token),
         json={"market_id": skill_id},
     )
+    assert bound_skill.status_code == 200, bound_skill.text
 
     preset = (
         await client.get(
@@ -184,4 +188,103 @@ async def test_market_binding_records_market_references(client, app):
         )
     ).json()["preset"]
     assert preset["mcp_market_refs"] == {"filesystem": mcp_id}
+    assert preset["skills"][0]["market_id"] == skill_id
+
+
+async def test_remove_market_mcp_clears_market_reference(client, app):
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+
+    mcp = await client.post(
+        "/api/admin/market/mcps",
+        headers=auth(token),
+        json=_mcp_payload(),
+    )
+    assert mcp.status_code == 201, mcp.text
+    mcp_id = mcp.json()["mcp"]["id"]
+    bound = await client.post(
+        f"/api/admin/agents/{agent_id}/mcps/from-market?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": mcp_id},
+    )
+    assert bound.status_code == 200, bound.text
+
+    removed = await client.delete(
+        f"/api/admin/agents/{agent_id}/mcps/filesystem?owner_id={admin_id}",
+        headers=auth(token),
+    )
+    assert removed.status_code == 200, removed.text
+
+    preset = (
+        await client.get(
+            f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+            headers=auth(token),
+        )
+    ).json()["preset"]
+    assert preset["mcp_market_refs"] == {}
+
+
+async def test_preset_save_preserves_market_references(client, app):
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+
+    mcp = await client.post(
+        "/api/admin/market/mcps",
+        headers=auth(token),
+        json=_mcp_payload(),
+    )
+    assert mcp.status_code == 201, mcp.text
+    mcp_id = mcp.json()["mcp"]["id"]
+    bound_mcp = await client.post(
+        f"/api/admin/agents/{agent_id}/mcps/from-market?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": mcp_id, "name": "renamed"},
+    )
+    assert bound_mcp.status_code == 200, bound_mcp.text
+
+    skill = await client.post(
+        "/api/admin/market/skills/upload",
+        headers=auth(token),
+        data={"name": "demo", "description": ""},
+        files={"file": ("demo.zip", _skill_zip(), "application/zip")},
+    )
+    assert skill.status_code == 201, skill.text
+    skill_id = skill.json()["skill"]["id"]
+    bound_skill = await client.post(
+        f"/api/admin/agents/{agent_id}/skills/from-market?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": skill_id},
+    )
+    assert bound_skill.status_code == 200, bound_skill.text
+
+    stored = (
+        await client.get(
+            f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+            headers=auth(token),
+        )
+    ).json()["preset"]
+
+    # The config drawer saves mcps and skills but not the market refs.
+    payload = dict(stored)
+    payload.pop("mcp_market_refs")
+    payload["skills"] = [
+        {key: value for key, value in skill.items() if key != "market_id"}
+        for skill in stored["skills"]
+    ]
+    saved = await client.put(
+        f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+        headers=auth(token),
+        json=payload,
+    )
+    assert saved.status_code == 200, saved.text
+
+    preset = (
+        await client.get(
+            f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+            headers=auth(token),
+        )
+    ).json()["preset"]
+    assert preset["mcp_market_refs"] == {"renamed": mcp_id}
     assert preset["skills"][0]["market_id"] == skill_id

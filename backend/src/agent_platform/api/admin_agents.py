@@ -172,6 +172,31 @@ async def get_agent_preset(
     }
 
 
+def _carry_forward_market_refs(body: AgentPreset, existing: AgentPreset) -> None:
+    """Keep market refs the config drawer does not send back.
+
+    The admin UI saves presets with ``mcps`` and ``skills`` only, so a
+    blind overwrite would drop bindings whose local name was overridden.
+    """
+    mcp_names = {mcp.name for mcp in body.mcps}
+    carried = {
+        name: market_id
+        for name, market_id in existing.mcp_market_refs.items()
+        if name in mcp_names
+    }
+    # Explicit refs from the request win over the carried-over ones.
+    carried.update(body.mcp_market_refs)
+    body.mcp_market_refs = carried
+
+    existing_skills = {skill.name: skill for skill in existing.skills}
+    for skill in body.skills:
+        if skill.market_id:
+            continue
+        previous = existing_skills.get(skill.name)
+        if previous is not None:
+            skill.market_id = previous.market_id
+
+
 @router.put("/agents/{agent_id}/preset")
 async def set_agent_preset(
     agent_id: str,
@@ -200,6 +225,7 @@ async def set_agent_preset(
         )
         session.add(row)
     else:
+        _carry_forward_market_refs(body, load_preset(row))
         row.config = body.model_dump(mode="json")
         if body.chat_model_config is not None:
             row.chat_model_config = body.chat_model_config.model_dump()
