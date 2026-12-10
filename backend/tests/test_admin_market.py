@@ -368,6 +368,41 @@ async def test_mcp_detail_edit_tools_and_call(client, app, monkeypatch):
     assert edited.json()["mcp"]["config"]["name"] == "filesystem2"
 
 
+def test_skill_matches_ignores_direct_upload_fallback():
+    from agent_platform.agents.presets import AgentPreset, PresetSkill
+    from agent_platform.db.models import MarketSkill
+
+    market = MarketSkill(id="market-1", name="demo", source="upload")
+    direct = AgentPreset(
+        skills=[PresetSkill(name="demo", source="upload", market_id="")]
+    )
+    assert admin_market._skill_matches(direct, market) == []
+
+    # The name fallback still applies to non-upload presets.
+    hub = AgentPreset(
+        skills=[PresetSkill(name="demo", source="hub", market_id="")]
+    )
+    assert admin_market._skill_matches(hub, market) == hub.skills
+
+
+async def test_market_mcp_rename_rejects_invalid_name(client):
+    token = await login(client)
+    created = await client.post(
+        "/api/admin/market/mcps",
+        headers=auth(token),
+        json=_mcp_payload(),
+    )
+    assert created.status_code == 201, created.text
+    market_id = created.json()["mcp"]["id"]
+
+    renamed = await client.put(
+        f"/api/admin/market/mcps/{market_id}",
+        headers=auth(token),
+        json={"name": "my mcp"},
+    )
+    assert renamed.status_code == 400, renamed.text
+
+
 async def test_mcp_sync_updates_bound_agents(client, app):
     token = await login(client)
     admin_id = await _admin_id(app)

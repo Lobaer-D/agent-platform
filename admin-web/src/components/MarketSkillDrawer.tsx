@@ -244,7 +244,7 @@ export function MarketSkillDrawer({
         `/api/admin/market/skills/${marketId}/sync`,
       );
       message.success(
-        `已同步 ${data.updated_agents} 个智能体、${data.updated_skills} 个技能`,
+        `已同步 ${data.updated_agents} 个智能体、${data.updated_skills} 个技能；下次会话生效`,
       );
       onChanged();
     } catch (error) {
@@ -272,7 +272,15 @@ export function MarketSkillDrawer({
           )}
           <Button
             loading={syncing}
-            onClick={() => void sync()}
+            onClick={() =>
+              Modal.confirm({
+                title: '同步到已绑定智能体？',
+                content: `将更新 ${boundAgents} 个智能体中的技能；下次会话生效。`,
+                okText: '同步',
+                cancelText: '取消',
+                onOk: () => sync(),
+              })
+            }
             disabled={!detail}
           >
             同步到已绑定智能体

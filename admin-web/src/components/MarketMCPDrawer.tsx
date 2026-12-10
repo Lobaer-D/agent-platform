@@ -261,7 +261,7 @@ export function MarketMCPDrawer({
         `/api/admin/market/mcps/${marketId}/sync`,
       );
       message.success(
-        `已同步 ${data.updated_agents} 个智能体、${data.updated_mcps} 个 MCP`,
+        `已同步 ${data.updated_agents} 个智能体、${data.updated_mcps} 个 MCP；下次会话生效`,
       );
       onChanged();
     } catch (error) {
@@ -287,7 +287,15 @@ export function MarketMCPDrawer({
           </Button>
           <Button
             loading={syncing}
-            onClick={() => void sync()}
+            onClick={() =>
+              Modal.confirm({
+                title: '同步到已绑定智能体？',
+                content: `将更新 ${boundAgents} 个智能体；仅更新配置，运行中的会话下次访问生效。`,
+                okText: '同步',
+                cancelText: '取消',
+                onOk: () => sync(),
+              })
+            }
             disabled={!detail}
           >
             同步到已绑定智能体

@@ -109,6 +109,18 @@ async def test_admin_cannot_demote_self(client):
     assert "降级" in response.json()["detail"]
 
 
+async def test_only_admin_cannot_disable_self(client):
+    token = await login(client)
+    me = await client.get("/api/auth/me", headers=auth(token))
+    response = await client.patch(
+        f"/api/admin/users/{me.json()['id']}",
+        headers=auth(token),
+        json={"status": "disabled"},
+    )
+    assert response.status_code == 400
+    assert "不能禁用最后一个管理员" in response.json()["detail"]
+
+
 async def test_delete_user_cleans_assignments_and_sessions(client, app):
     from agent_platform.db.models import AgentAssignment, User
     from tests.test_admin_agents import _seed_credential
@@ -192,3 +204,44 @@ async def test_delete_user_guards(client, app):
     )
     assert response.status_code == 409
     assert "智能体" in response.json()["detail"]
+
+
+async def test_delete_user_removes_space_directories(client, app):
+    from agent_platform.db.models import PlatformSpace
+    from agent_platform.spaces.service import space_dir
+
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+    created = await client.post(
+        "/api/admin/users",
+        headers=auth(token),
+        json={"username": "spacey", "password": "spacey123"},
+    )
+    assert created.status_code == 201, created.text
+    user_id = created.json()["id"]
+
+    space_id = "a" * 32
+    async with app.state.platform_session_factory() as session:
+        session.add(
+            PlatformSpace(
+                id=space_id,
+                user_id=user_id,
+                agent_id=agent_id,
+                name="空间",
+            )
+        )
+        await session.commit()
+
+    root = space_dir(app.state.settings, user_id, space_id)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "notes.txt").write_text("hello", encoding="utf-8")
+
+    removed = await client.delete(
+        f"/api/admin/users/{user_id}", headers=auth(token)
+    )
+    assert removed.status_code == 204, removed.text
+    assert not root.exists()
+
+    async with app.state.platform_session_factory() as session:
+        assert await session.get(PlatformSpace, space_id) is None

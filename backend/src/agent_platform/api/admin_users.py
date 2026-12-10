@@ -17,6 +17,7 @@ from ..db.models import (
     TraceSession,
     User,
 )
+from ..spaces.service import remove_space_dir
 
 router = APIRouter(
     prefix="/api/admin/users",
@@ -52,17 +53,20 @@ class AssignmentsIn(BaseModel):
 
 
 async def _other_active_admins(session: AsyncSession, user_id: str) -> int:
-    return (
-        await session.scalar(
-            select(func.count())
-            .select_from(User)
+    # Lock the candidate rows so concurrent demote/disable/delete calls
+    # serialize instead of both observing a surviving admin.
+    rows = (
+        await session.execute(
+            select(User.id)
             .where(
                 User.role == "admin",
                 User.status == "active",
                 User.id != user_id,
             )
+            .with_for_update()
         )
-    ) or 0
+    ).scalars().all()
+    return len(rows)
 
 
 def _out(user: User, assigned: int = 0) -> dict:
@@ -160,8 +164,6 @@ async def update_user(
     user = await session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="用户不存在")
-    if user.id == current["id"] and body.status == "disabled":
-        raise HTTPException(status_code=400, detail="不能禁用自己")
     if user.role == "admin" and body.role == "user":
         if user.id == current["id"]:
             raise HTTPException(status_code=400, detail="不能降级自己")
@@ -177,6 +179,8 @@ async def update_user(
         raise HTTPException(
             status_code=400, detail="不能禁用最后一个管理员"
         )
+    if user.id == current["id"] and body.status == "disabled":
+        raise HTTPException(status_code=400, detail="不能禁用自己")
     if body.display_name is not None:
         user.display_name = body.display_name
     if body.status is not None:
@@ -283,6 +287,18 @@ async def delete_user(
     await session.execute(
         delete(TraceSession).where(TraceSession.user_id == user_id)
     )
+    spaces = (
+        await session.execute(
+            select(PlatformSpace).where(PlatformSpace.user_id == user_id)
+        )
+    ).scalars().all()
+    for space in spaces:
+        await remove_space_dir(
+            request.app.state.workspace_manager,
+            request.app.state.settings,
+            user_id,
+            space.id,
+        )
     await session.execute(
         delete(PlatformSpace).where(PlatformSpace.user_id == user_id)
     )

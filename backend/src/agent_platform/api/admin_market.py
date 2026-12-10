@@ -202,7 +202,9 @@ def _skill_matches(preset: AgentPreset, market: MarketSkill) -> list:
     result = []
     for skill in preset.skills:
         if skill.market_id == market.id or (
-            not skill.market_id and skill.name == market.name
+            not skill.market_id
+            and skill.source != "upload"
+            and skill.name == market.name
         ):
             result.append(skill)
     return result
@@ -399,7 +401,12 @@ async def update_market_mcp(
     if taken is not None:
         raise HTTPException(status_code=409, detail=f"MCP 名称已存在：{name}")
     config = body.config or MCPClient.model_validate(row.config)
-    config = config.model_copy(update={"name": name})
+    try:
+        config = MCPClient.model_validate(
+            {**config.model_dump(), "name": name}
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     row.name = name
     if body.description is not None:
         row.description = body.description
