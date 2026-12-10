@@ -376,6 +376,7 @@
 			"temporary": "Temporary sessions",
 			"legacy": "Previous sessions",
 			"empty": "No spaces yet",
+			"loadFailed": "Failed to load spaces",
 			"deleteTitle": "Delete space",
 			"deleteDescription": "Space \"{{name}}\" will be deleted permanently.",
 			"renameTitle": "Rename space",

@@ -376,6 +376,7 @@
 			"temporary": "临时会话",
 			"legacy": "历史会话",
 			"empty": "还没有空间",
+			"loadFailed": "空间加载失败",
 			"deleteTitle": "删除空间",
 			"deleteDescription": "空间「{{name}}」将被删除，且不可恢复。",
 			"renameTitle": "重命名空间",

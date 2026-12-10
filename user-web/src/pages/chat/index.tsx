@@ -1,4 +1,4 @@
-import { MessageSquareDashed, Plus } from 'lucide-react';
+import { CircleAlert, MessageSquareDashed, Plus } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -9,6 +9,12 @@ import { RenameSessionDialog } from '@/components/dialog/RenameSessionDialog';
 import { AgentSelect } from '@/components/select/AgentSelect';
 import { SessionGroup } from '@/components/session/SessionGroup';
 import { ChatTourController } from '@/components/tour/ChatTourController';
+import {
+	Alert,
+	AlertAction,
+	AlertDescription,
+	AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
 	Empty,
@@ -24,6 +30,7 @@ import {
 	SidebarGroupContent,
 	SidebarGroupLabel,
 	SidebarMenu,
+	SidebarMenuSkeleton,
 	SidebarProvider,
 	useSidebar,
 } from '@/components/ui/sidebar';
@@ -79,20 +86,26 @@ const ChatPageInner = () => {
 	const {
 		spaces,
 		loading: spacesLoading,
+		error: spacesError,
 		refetch: refetchSpaces,
 	} = useSpaces(urlAgentId ?? null);
 
 	const { isMobile, setOpen, setOpenMobile } = useSidebar();
 
 	const spaceIds = useMemo(() => new Set(spaces.map((space) => space.id)), [spaces]);
+	const spacesReady = !spacesLoading && !spacesError;
 	// Space-owned sessions belong to the spaces page. Keep fetching spaces
-	// here only to filter them out of the chat list.
+	// here only to filter them out of the chat list. Until spaces resolve
+	// (or if they fail) we can't tell which sessions are space-owned, so
+	// list nothing rather than leak them in as "legacy".
 	const visibleSessions = useMemo(
 		() =>
-			sessions.filter(
-				(view) => !spaceIds.has(view.session.config.workspace_id ?? ''),
-			),
-		[sessions, spaceIds],
+			spacesReady
+				? sessions.filter(
+						(view) => !spaceIds.has(view.session.config.workspace_id ?? ''),
+					)
+				: [],
+		[spacesReady, sessions, spaceIds],
 	);
 
 	const currentView =
@@ -280,7 +293,26 @@ const ChatPageInner = () => {
 								</Button>
 							</SidebarMenu>
 							<div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-								{visibleSessions.length === 0 ? (
+								{spacesError ? (
+									<Alert variant="destructive" className="mb-2">
+										<CircleAlert />
+										<AlertTitle>{t('chat.space.loadFailed')}</AlertTitle>
+										<AlertDescription className="line-clamp-2">
+											{spacesError.message}
+										</AlertDescription>
+										<AlertAction>
+											<Button size="sm" variant="outline" onClick={() => void refetchSpaces()}>
+												{t('error.retry')}
+											</Button>
+										</AlertAction>
+									</Alert>
+								) : spacesLoading ? (
+									<div className="space-y-2">
+										<SidebarMenuSkeleton />
+										<SidebarMenuSkeleton />
+										<SidebarMenuSkeleton />
+									</div>
+								) : visibleSessions.length === 0 ? (
 									<Empty className="border-none py-4 min-h-50">
 										<EmptyHeader>
 											<EmptyMedia variant="icon">
