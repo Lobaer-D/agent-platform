@@ -147,7 +147,7 @@ _SHARED_SKILL_DIR = ".skill-cache"
 _MAX_EXTRACTED_BYTES = 500 * 1024 * 1024
 
 
-def _safe_member_path(root: str, name: str) -> str:
+def safe_member_path(root: str, name: str) -> str:
     """Reject archive members that escape ``root``."""
     root_real = os.path.realpath(root)
     target = os.path.realpath(os.path.join(root, name))
@@ -156,16 +156,27 @@ def _safe_member_path(root: str, name: str) -> str:
     return target
 
 
-def _extract_archive(archive: str, fmt: str, staging: str) -> None:
-    """Extract a skill archive under ``staging`` with a size ceiling."""
+def extract_archive(
+    archive: str,
+    fmt: str,
+    staging: str,
+    *,
+    max_bytes: int = _MAX_EXTRACTED_BYTES,
+    max_files: int | None = None,
+) -> None:
+    """Extract a skill archive under ``staging`` with size/file ceilings."""
     total = 0
+    count = 0
     if fmt == "zip":
         with zipfile.ZipFile(archive) as zf:
             for info in zf.infolist():
                 total += info.file_size
-                if total > _MAX_EXTRACTED_BYTES:
+                count += 0 if info.is_dir() else 1
+                if total > max_bytes:
                     raise ValueError("skill archive exceeds size limit")
-                target = _safe_member_path(staging, info.filename)
+                if max_files is not None and count > max_files:
+                    raise ValueError("skill archive has too many files")
+                target = safe_member_path(staging, info.filename)
                 if info.is_dir():
                     os.makedirs(target, exist_ok=True)
                     continue
@@ -178,9 +189,12 @@ def _extract_archive(archive: str, fmt: str, staging: str) -> None:
     with tarfile.open(archive, mode) as tf:
         for member in tf:
             total += member.size
-            if total > _MAX_EXTRACTED_BYTES:
+            count += 1 if member.isfile() else 0
+            if total > max_bytes:
                 raise ValueError("skill archive exceeds size limit")
-            target = _safe_member_path(staging, member.name)
+            if max_files is not None and count > max_files:
+                raise ValueError("skill archive has too many files")
+            target = safe_member_path(staging, member.name)
             if member.isdir():
                 os.makedirs(target, exist_ok=True)
             elif member.isfile():
@@ -300,7 +314,7 @@ async def _install_skill_shared(
         if not os.path.isfile(os.path.join(shared, "SKILL.md")):
             staging = os.path.join(tmp_root, "staging")
             os.makedirs(staging, exist_ok=True)
-            _extract_archive(archive, fmt, staging)
+            extract_archive(archive, fmt, staging)
             root = _find_skill_root(staging)
             _validate_skill(root)
             os.makedirs(os.path.dirname(shared), exist_ok=True)
