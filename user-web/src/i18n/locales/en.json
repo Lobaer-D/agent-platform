@@ -317,7 +317,8 @@
 		"enableWrap": "Enable line wrapping",
 		"disableWrap": "Disable line wrapping",
 		"downloadMarkdown": "Download Markdown file",
-		"copyMarkdown": "Copy Markdown source"
+		"copyMarkdown": "Copy Markdown source",
+		"scrollableCode": "Scrollable code block. Use the arrow keys to see hidden content."
 	},
 	"chat": {
 		"ttsFailed": "Speech generation failed. Text replies will continue.",
@@ -345,6 +346,7 @@
 		"newSession": "New Session",
 		"greeting": "Where should we start?",
 		"messages": "Conversation messages",
+		"scrollToEnd": "Scroll to latest message",
 		"maxItersExceeded": {
 			"title": "Reached the iteration limit",
 			"description": "Send a new message to keep going, or continue the current task.",

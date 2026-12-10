@@ -43,7 +43,9 @@ function MessageScrollerViewport({
 				// `no-scrollbar`: the stock thin scrollbar is hidden while
 				// autoscrolling and shown otherwise, so a streaming reply
 				// blinks it on and off down the right edge.
-				'size-full min-h-0 min-w-0 scroll-fade-b no-scrollbar overflow-y-auto overscroll-contain contain-content',
+				// `scroll-pb-16` keeps a focused message clear of the floating
+				// "jump to latest" button pinned to the viewport's bottom edge.
+				'size-full min-h-0 min-w-0 scroll-fade-b no-scrollbar scroll-pb-16 overflow-y-auto overscroll-contain contain-content',
 				className,
 			)}
 			{...props}

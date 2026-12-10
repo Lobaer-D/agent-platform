@@ -398,7 +398,7 @@ function CopyButton({ text }: { text: string }) {
 			aria-label={t('messageBubble.copy')}
 			onClick={handleCopy}
 		>
-			{copied ? <Check /> : <Copy />}
+			{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
 		</Button>
 	);
 }

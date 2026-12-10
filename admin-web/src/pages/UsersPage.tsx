@@ -1,5 +1,6 @@
 import { PlusOutlined } from '@ant-design/icons';
 import {
+  Alert,
   Button,
   Form,
   Input,
@@ -12,7 +13,7 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useEffect, useState } from 'react';
+import { type Key, useEffect, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
 import { formatDateTime } from '@/utils/datetime';
@@ -41,6 +42,9 @@ export function UsersPage() {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [selectedKeys, setSelectedKeys] = useState<Key[]>([]);
+  const [modal, modalContextHolder] = Modal.useModal();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [passwordUser, setPasswordUser] = useState<AdminUser | null>(null);
@@ -53,6 +57,7 @@ export function UsersPage() {
 
   const load = async (nextPage = page, nextQuery = query) => {
     setLoading(true);
+    setError('');
     try {
       const { data } = await api.get('/api/admin/users', {
         params: { page: nextPage, page_size: 20, query: nextQuery },
@@ -61,8 +66,8 @@ export function UsersPage() {
       setTotal(data.total);
       setPage(nextPage);
       setQuery(nextQuery);
-    } catch (error) {
-      message.error(errorMessage(error));
+    } catch (err) {
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -95,6 +100,35 @@ export function UsersPage() {
     } catch (error) {
       message.error(errorMessage(error));
     }
+  };
+
+  const bulkSetStatus = (status: AdminUser['status']) => {
+    const ids = selectedKeys.map(String);
+    if (ids.length === 0) return;
+    const verb = status === 'active' ? '启用' : '禁用';
+    modal.confirm({
+      title: `确认${verb} ${ids.length} 个用户？`,
+      content:
+        status === 'disabled'
+          ? '被禁用的用户会立即无法登录，已分配的智能体仍会保留。'
+          : undefined,
+      okText: verb,
+      okButtonProps: { danger: status === 'disabled' },
+      cancelText: '取消',
+      onOk: async () => {
+        const results = await Promise.allSettled(
+          ids.map((id) => api.patch(`/api/admin/users/${id}`, { status })),
+        );
+        const failed = results.filter((result) => result.status === 'rejected').length;
+        if (failed > 0) {
+          message.warning(`${ids.length - failed} 个已${verb}，${failed} 个失败`);
+        } else {
+          message.success(`已${verb} ${ids.length} 个用户`);
+        }
+        setSelectedKeys([]);
+        await load();
+      },
+    });
   };
 
   const resetPassword = async () => {
@@ -180,10 +214,18 @@ export function UsersPage() {
       fixed: 'right',
       render: (_, user) => (
         <Space wrap>
-          <Button size="small" onClick={() => openAssign(user)}>
+          <Button
+            size="small"
+            aria-label={`分配智能体：${user.username}`}
+            onClick={() => openAssign(user)}
+          >
             分配智能体
           </Button>
-          <Button size="small" onClick={() => setPasswordUser(user)}>
+          <Button
+            size="small"
+            aria-label={`重置密码：${user.username}`}
+            onClick={() => setPasswordUser(user)}
+          >
             重置密码
           </Button>
           <Popconfirm
@@ -192,7 +234,11 @@ export function UsersPage() {
             }
             onConfirm={() => toggleStatus(user)}
           >
-            <Button size="small" danger={user.status === 'active'}>
+            <Button
+              size="small"
+              danger={user.status === 'active'}
+              aria-label={`${user.status === 'active' ? '禁用' : '启用'}用户：${user.username}`}
+            >
               {user.status === 'active' ? '禁用' : '启用'}
             </Button>
           </Popconfirm>
@@ -203,6 +249,7 @@ export function UsersPage() {
 
   return (
     <div>
+      {modalContextHolder}
       <Space style={{ marginBottom: 16 }} wrap>
         <Input.Search
           placeholder="搜索用户名"
@@ -218,11 +265,67 @@ export function UsersPage() {
           新建用户
         </Button>
       </Space>
+
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          closable
+          message="用户列表加载失败"
+          description={error}
+          action={
+            <Button size="small" onClick={() => load(page, query)}>
+              重试
+            </Button>
+          }
+          style={{ marginBottom: 16 }}
+          onClose={() => setError('')}
+        />
+      )}
+
+      {selectedKeys.length > 0 && (
+        <div
+          role="region"
+          aria-label="批量操作"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
+            marginBottom: 12,
+            padding: '8px 12px',
+            background: '#F7F8F9',
+            border: '1px solid #E5E7EB',
+            borderRadius: 10,
+          }}
+        >
+          <span style={{ color: '#18191C', fontWeight: 500 }}>
+            已选 {selectedKeys.length} 项
+          </span>
+          <Space size="small">
+            <Button size="small" onClick={() => bulkSetStatus('active')}>
+              批量启用
+            </Button>
+            <Button size="small" danger onClick={() => bulkSetStatus('disabled')}>
+              批量禁用
+            </Button>
+            <Button size="small" type="text" onClick={() => setSelectedKeys([])}>
+              取消选择
+            </Button>
+          </Space>
+        </div>
+      )}
+
       <Table
         rowKey="id"
         loading={loading}
         columns={columns}
         dataSource={rows}
+        rowSelection={{
+          selectedRowKeys: selectedKeys,
+          onChange: (keys) => setSelectedKeys(keys),
+          preserveSelectedRowKeys: true,
+        }}
         scroll={{ x: 'max-content' }}
         pagination={{
           current: page,

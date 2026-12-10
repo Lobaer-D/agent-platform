@@ -317,7 +317,8 @@
 		"enableWrap": "开启自动换行",
 		"disableWrap": "关闭自动换行",
 		"downloadMarkdown": "下载 Markdown 文件",
-		"copyMarkdown": "复制 Markdown 原文"
+		"copyMarkdown": "复制 Markdown 原文",
+		"scrollableCode": "可横向滚动的代码块，使用方向键查看隐藏内容"
 	},
 	"chat": {
 		"ttsFailed": "语音生成失败，文字回复继续。",
@@ -345,6 +346,7 @@
 		"newSession": "新会话",
 		"greeting": "我们从哪儿开始？",
 		"messages": "对话消息",
+		"scrollToEnd": "回到最新消息",
 		"maxItersExceeded": {
 			"title": "已达到最大迭代次数",
 			"description": "输入新消息可继续对话，或点击继续以完成当前任务。",

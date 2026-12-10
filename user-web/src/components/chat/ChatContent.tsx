@@ -218,6 +218,22 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 		| null
 	>(null);
 	useEffect(() => setFileView(null), [scope]);
+	/* Escape stops a running reply from anywhere in the conversation — but
+	   only when no overlay is open, since those own the key themselves. */
+	useEffect(() => {
+		if (phase !== 'streaming' || !onInterrupt) return;
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape' || event.defaultPrevented) return;
+			const overlayOpen = document.querySelector(
+				'[data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="popover-content"]',
+			);
+			if (overlayOpen) return;
+			event.preventDefault();
+			onInterrupt();
+		};
+		window.addEventListener('keydown', handleKeyDown);
+		return () => window.removeEventListener('keydown', handleKeyDown);
+	}, [phase, onInterrupt]);
 	const openArtifact = useCallback(
 		(artifact: FileArtifact) => {
 			setFileView({ scope, kind: 'preview', artifact });
@@ -363,7 +379,10 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 						<MessageScrollerViewport>
 							<MessageScrollerContent
 								role="log"
-								aria-live="polite"
+								/* Token-by-token updates would make a screen reader
+								   announce every chunk; stay quiet while streaming and
+								   resume announcing once the reply settles. */
+								aria-live={phase === 'streaming' ? 'off' : 'polite'}
 								aria-label={t('chat.messages')}
 							>
 								{msgs.map((message, index) => {
@@ -456,7 +475,10 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 									)}
 							</MessageScrollerContent>
 						</MessageScrollerViewport>
-						<MessageScrollerButton className="rounded-full" />
+						<MessageScrollerButton
+							className="rounded-full"
+							aria-label={t('chat.scrollToEnd')}
+						/>
 					</MessageScroller>
 				</MessageScrollerProvider>
 			)}
