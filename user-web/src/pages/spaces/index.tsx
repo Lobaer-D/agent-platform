@@ -15,7 +15,11 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from '@/components/ui/empty';
-import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
+import {
+	SidebarProvider,
+	SidebarTrigger,
+	useSidebar,
+} from '@/components/ui/sidebar';
 import { AudioProvider } from '@/context/AudioContext';
 import { useAgents } from '@/hooks/useAgents';
 import { useSessionActions } from '@/hooks/useSessionActions';
@@ -247,15 +251,25 @@ const SpacesPageInner = () => {
 						onSessionsChanged={refetchSessions}
 					/>
 				) : (
-					<Empty className="m-auto border-none">
-						<EmptyHeader>
-							<EmptyMedia variant="icon">
-								<Boxes />
-							</EmptyMedia>
-							<EmptyTitle>{t('chat.space.selectSpace')}</EmptyTitle>
-							<EmptyDescription>{t('chat.space.newSpace')}</EmptyDescription>
-						</EmptyHeader>
-					</Empty>
+					<div className="flex flex-1 min-w-0 flex-col">
+						{/* No ChatViewport here, so this page owns the only
+						    mobile trigger for the offcanvas space list. */}
+						<div className="flex items-center gap-2 p-2 md:hidden">
+							<SidebarTrigger />
+							<span className="text-sm text-muted-foreground">
+								{t('chat.space.label')}
+							</span>
+						</div>
+						<Empty className="m-auto border-none">
+							<EmptyHeader>
+								<EmptyMedia variant="icon">
+									<Boxes />
+								</EmptyMedia>
+								<EmptyTitle>{t('chat.space.selectSpace')}</EmptyTitle>
+								<EmptyDescription>{t('chat.space.newSpace')}</EmptyDescription>
+							</EmptyHeader>
+						</Empty>
+					</div>
 				)}
 			</div>
 			<RenameSessionDialog

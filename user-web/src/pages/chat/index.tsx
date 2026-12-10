@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { ChatViewport } from './ChatViewport';
-import { createPlatformSession } from '@/api/platform';
+import { createPlatformSession, isTemporaryWorkspaceId } from '@/api/platform';
 import { DeleteDialog } from '@/components/dialog/DeleteDialog';
 import { RenameSessionDialog } from '@/components/dialog/RenameSessionDialog';
 import { AgentSelect } from '@/components/select/AgentSelect';
@@ -95,16 +95,19 @@ const ChatPageInner = () => {
 	const spaceIds = useMemo(() => new Set(spaces.map((space) => space.id)), [spaces]);
 	const spacesReady = !spacesLoading && !spacesError;
 	// Space-owned sessions belong to the spaces page. Keep fetching spaces
-	// here only to filter them out of the chat list. Until spaces resolve
-	// (or if they fail) we can't tell which sessions are space-owned, so
-	// list nothing rather than leak them in as "legacy".
+	// here only to filter them out of the chat list. Once spaces resolve we
+	// exclude them exactly; until then (or if the query fails) only `tmp_`
+	// sessions are provably not space-owned, so show exactly those rather
+	// than leak space sessions in as "legacy".
 	const visibleSessions = useMemo(
 		() =>
 			spacesReady
 				? sessions.filter(
 						(view) => !spaceIds.has(view.session.config.workspace_id ?? ''),
 					)
-				: [],
+				: sessions.filter((view) =>
+						isTemporaryWorkspaceId(view.session.config.workspace_id),
+					),
 		[spacesReady, sessions, spaceIds],
 	);
 
@@ -188,6 +191,10 @@ const ChatPageInner = () => {
 	// longer exists for this agent → reopen the last session viewed
 	// under *this* agent, falling back to the first temporary session.
 	useEffect(() => {
+		// Until the space list resolves, `visibleSessions` only holds
+		// temporary sessions; don't fall back to one and strand a deep link
+		// that actually points at a space session.
+		if (!spacesReady) return;
 		if (!urlAgentId || urlSessionIsSpace || visibleSessions.length === 0) return;
 		const matches =
 			urlSessionId && visibleSessions.some((v) => v.session.id === urlSessionId);
@@ -200,7 +207,14 @@ const ChatPageInner = () => {
 			visibleSessions.find((v) => v.session.id === remembered) ??
 			visibleSessions[0];
 		navigate(`/chat/${urlAgentId}/${view.session.id}`, { replace: true });
-	}, [urlAgentId, urlSessionId, urlSessionIsSpace, visibleSessions, navigate]);
+	}, [
+		spacesReady,
+		urlAgentId,
+		urlSessionId,
+		urlSessionIsSpace,
+		visibleSessions,
+		navigate,
+	]);
 
 	/**
 	 * Ask the platform to create a temporary session from the admin
@@ -293,7 +307,7 @@ const ChatPageInner = () => {
 								</Button>
 							</SidebarMenu>
 							<div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-								{spacesError ? (
+								{spacesError && (
 									<Alert variant="destructive" className="mb-2">
 										<CircleAlert />
 										<AlertTitle>{t('chat.space.loadFailed')}</AlertTitle>
@@ -306,7 +320,8 @@ const ChatPageInner = () => {
 											</Button>
 										</AlertAction>
 									</Alert>
-								) : spacesLoading ? (
+								)}
+								{spacesLoading ? (
 									<div className="space-y-2">
 										<SidebarMenuSkeleton />
 										<SidebarMenuSkeleton />
