@@ -15,7 +15,7 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
 import { MarketPicker } from './MarketPicker';
@@ -224,6 +224,13 @@ export function AgentConfigDrawer({
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('basic');
 
+  // Snapshot of the form values right after the preset finishes loading.
+  // `form.isFieldsTouched()` cannot be used for the dirty check: rc-field-form
+  // marks a field touched whenever `setFieldsValue` changes it, so loading a
+  // preset would make every field look edited.
+  const baselineRef = useRef<string | null>(null);
+  const formSnapshot = () => JSON.stringify(form.getFieldsValue(true));
+
   // Which market picker is open: binding only ever comes from the
   // market, never from a per-agent upload or manual config.
   const [marketPicker, setMarketPicker] = useState<'mcp' | 'skill' | null>(
@@ -316,6 +323,7 @@ export function AgentConfigDrawer({
     if (!agent) return;
     setLoading(true);
     setActiveTab('basic');
+    baselineRef.current = null;
     form.resetFields();
     Promise.all([
       api.get(`/api/admin/agents/${agent.agent_id}/preset`, {
@@ -333,6 +341,7 @@ export function AgentConfigDrawer({
           agent_name: agent.name,
           system_prompt: agent.system_prompt ?? '',
         });
+        baselineRef.current = formSnapshot();
       })
       .catch((error) => message.error(errorMessage(error)))
       .finally(() => setLoading(false));
@@ -461,6 +470,7 @@ export function AgentConfigDrawer({
         },
         { params: { owner_id: agent.owner_id } },
       );
+      baselineRef.current = formSnapshot();
       message.success('配置已保存，用户新建会话时生效');
       onSaved();
     } catch (error) {
@@ -502,7 +512,9 @@ export function AgentConfigDrawer({
    */
   const requestClose = () => {
     if (saving) return;
-    if (!form.isFieldsTouched()) {
+    // Compare against the post-load snapshot instead of `isFieldsTouched()`:
+    // a value that was edited and then changed back counts as unchanged.
+    if (baselineRef.current === null || formSnapshot() === baselineRef.current) {
       onClose();
       return;
     }
