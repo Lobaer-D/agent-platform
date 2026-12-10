@@ -65,6 +65,11 @@
 		"staticHtml": "静态预览：脚本、外部资源和交互控件已禁用。",
 		"csvLimited": "表格预览可能不完整，请切换源码或下载原始 CSV 文件。"
 	},
+	"nav": {
+		"chat": "聊天",
+		"spaces": "空间",
+		"logout": "退出登录"
+	},
 	"common": {
 		"add": "添加",
 		"agent": "智能体",
@@ -382,7 +387,12 @@
 			"renameTitle": "重命名空间",
 			"renameDescription": "输入新的空间名称。",
 			"nameLabel": "空间名称",
-			"namePlaceholder": "例如：河北项目"
+			"namePlaceholder": "例如：河北项目",
+			"selectSpace": "从左侧选择一个空间开始",
+			"back": "返回空间列表",
+			"sessionsLabel": "空间会话",
+			"noSessions": "该空间还没有会话",
+			"sessionsLoadFailed": "会话加载失败"
 		}
 	},
 	"dialog-agent-create": {

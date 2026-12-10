@@ -15,6 +15,7 @@ import { useTranslation } from '@/i18n/useI18n';
 import { queryClient } from '@/lib/query-client';
 import { ChatPage } from '@/pages/chat';
 import { LoginPage } from '@/pages/login';
+import { SpacesPage } from '@/pages/spaces';
 
 const router = createBrowserRouter([
 	{
@@ -32,6 +33,10 @@ const router = createBrowserRouter([
 					{
 						path: '/chat/:agentId?/:sessionId?/:memberId?',
 						element: <ChatPage />,
+					},
+					{
+						path: '/spaces/:agentId?/:spaceId?/:sessionId?',
+						element: <SpacesPage />,
 					},
 				],
 			},

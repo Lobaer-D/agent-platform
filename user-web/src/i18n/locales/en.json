@@ -65,6 +65,11 @@
 		"staticHtml": "Static preview. Scripts, external resources and interactive controls are disabled.",
 		"csvLimited": "The table preview may be incomplete. Use Source or Download to view the original CSV."
 	},
+	"nav": {
+		"chat": "Chat",
+		"spaces": "Spaces",
+		"logout": "Sign out"
+	},
 	"common": {
 		"add": "Add",
 		"agent": "Agent",
@@ -382,7 +387,12 @@
 			"renameTitle": "Rename space",
 			"renameDescription": "Enter a new space name.",
 			"nameLabel": "Space name",
-			"namePlaceholder": "e.g. Hebei project"
+			"namePlaceholder": "e.g. Hebei project",
+			"selectSpace": "Select a space on the left to get started",
+			"back": "Back to spaces",
+			"sessionsLabel": "Space sessions",
+			"noSessions": "No sessions in this space yet",
+			"sessionsLoadFailed": "Failed to load sessions"
 		}
 	},
 	"dialog-agent-create": {

@@ -1,4 +1,4 @@
-import { BotMessageSquare, LogOut } from 'lucide-react';
+import { BotMessageSquare, Boxes, LogOut } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { TOKEN_KEY, USER_KEY } from '@/api/client';
@@ -13,10 +13,12 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { useTranslation } from '@/i18n/useI18n';
 
 export function AppSidebar() {
 	const navigate = useNavigate();
 	const location = useLocation();
+	const { t } = useTranslation();
 
 	const logout = () => {
 		localStorage.removeItem(TOKEN_KEY);
@@ -42,12 +44,22 @@ export function AppSidebar() {
 						<SidebarMenu>
 							<SidebarMenuItem>
 								<SidebarMenuButton
-									tooltip={{ children: '聊天', hidden: false }}
+									tooltip={{ children: t('nav.chat'), hidden: false }}
 									isActive={location.pathname.startsWith('/chat')}
 									onClick={() => navigate('/chat')}
 									className="justify-center"
 								>
 									<BotMessageSquare />
+								</SidebarMenuButton>
+							</SidebarMenuItem>
+							<SidebarMenuItem>
+								<SidebarMenuButton
+									tooltip={{ children: t('nav.spaces'), hidden: false }}
+									isActive={location.pathname.startsWith('/spaces')}
+									onClick={() => navigate('/spaces')}
+									className="justify-center"
+								>
+									<Boxes />
 								</SidebarMenuButton>
 							</SidebarMenuItem>
 						</SidebarMenu>
@@ -58,7 +70,7 @@ export function AppSidebar() {
 				<SidebarMenu>
 					<SidebarMenuItem>
 						<SidebarMenuButton
-							tooltip={{ children: '退出登录', hidden: false }}
+							tooltip={{ children: t('nav.logout'), hidden: false }}
 							onClick={logout}
 							className="justify-center"
 						>
