@@ -395,3 +395,137 @@ async def test_mcp_sync_updates_bound_agents(client, app):
     assert synced.status_code == 200
     assert synced.json()["updated_agents"] == 1
     assert synced.json()["updated_mcps"] == 1
+
+
+def _skill_zip_v2() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("demo/SKILL.md", "# Demo Skill v2\n")
+        archive.writestr("demo/scripts/run.py", "print('v2')\n")
+        archive.writestr("demo/logo.bin", b"\x00\x01\x02")
+    return buffer.getvalue()
+
+
+async def test_skill_detail_files_preview_and_reupload(client, app):
+    token = await login(client)
+    uploaded = await client.post(
+        "/api/admin/market/skills/upload",
+        headers=auth(token),
+        data={"name": "demo", "description": ""},
+        files={"file": ("demo.zip", _skill_zip_v2(), "application/zip")},
+    )
+    skill_id = uploaded.json()["skill"]["id"]
+
+    detail = await client.get(
+        f"/api/admin/market/skills/{skill_id}", headers=auth(token)
+    )
+    assert detail.status_code == 200
+    assert detail.json()["skill"]["archive_size"] > 0
+
+    files = await client.get(
+        f"/api/admin/market/skills/{skill_id}/files", headers=auth(token)
+    )
+    paths = [item["path"] for item in files.json()["files"]]
+    assert "demo/SKILL.md" in paths
+    assert "demo/scripts/run.py" in paths
+
+    text = await client.get(
+        f"/api/admin/market/skills/{skill_id}/file",
+        headers=auth(token),
+        params={"path": "demo/SKILL.md"},
+    )
+    assert text.json()["content"] == "# Demo Skill v2\n"
+    assert text.json()["binary"] is False
+
+    binary = await client.get(
+        f"/api/admin/market/skills/{skill_id}/file",
+        headers=auth(token),
+        params={"path": "demo/logo.bin"},
+    )
+    assert binary.json()["binary"] is True
+
+    traversal = await client.get(
+        f"/api/admin/market/skills/{skill_id}/file",
+        headers=auth(token),
+        params={"path": "../secret.txt"},
+    )
+    assert traversal.status_code == 400
+
+    reuploaded = await client.post(
+        f"/api/admin/market/skills/{skill_id}/reupload",
+        headers=auth(token),
+        files={"file": ("demo2.zip", _skill_zip(), "application/zip")},
+    )
+    assert reuploaded.status_code == 200, reuploaded.text
+    text = await client.get(
+        f"/api/admin/market/skills/{skill_id}/file",
+        headers=auth(token),
+        params={"path": "demo/SKILL.md"},
+    )
+    assert text.json()["content"] == "# Demo Skill\n"
+
+
+async def test_skill_reupload_rejects_hub_source(client, app):
+    token = await login(client)
+    uploaded = await client.post(
+        "/api/admin/market/skills/upload",
+        headers=auth(token),
+        data={"name": "demo", "description": ""},
+        files={"file": ("demo.zip", _skill_zip(), "application/zip")},
+    )
+    skill_id = uploaded.json()["skill"]["id"]
+    async with app.state.platform_session_factory() as session:
+        from agent_platform.db.models import MarketSkill
+
+        row = await session.get(MarketSkill, skill_id)
+        row.source = "hub"
+        await session.commit()
+
+    response = await client.post(
+        f"/api/admin/market/skills/{skill_id}/reupload",
+        headers=auth(token),
+        files={"file": ("demo.zip", _skill_zip(), "application/zip")},
+    )
+    assert response.status_code == 400
+
+
+async def test_skill_sync_copies_new_archive(client, app):
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+    uploaded = await client.post(
+        "/api/admin/market/skills/upload",
+        headers=auth(token),
+        data={"name": "demo", "description": ""},
+        files={"file": ("demo.zip", _skill_zip(), "application/zip")},
+    )
+    skill_id = uploaded.json()["skill"]["id"]
+    await client.post(
+        f"/api/admin/agents/{agent_id}/skills/from-market?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": skill_id},
+    )
+    await client.post(
+        f"/api/admin/market/skills/{skill_id}/reupload",
+        headers=auth(token),
+        files={"file": ("demo2.zip", _skill_zip_v2(), "application/zip")},
+    )
+
+    synced = await client.post(
+        f"/api/admin/market/skills/{skill_id}/sync", headers=auth(token)
+    )
+    assert synced.status_code == 200
+    assert synced.json()["updated_agents"] == 1
+    assert synced.json()["updated_skills"] == 1
+
+    preset = (
+        await client.get(
+            f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+            headers=auth(token),
+        )
+    ).json()["preset"]
+    archive = (
+        app.state.settings.data_dir + "/" + preset["skills"][0]["archive_path"]
+    )
+    with zipfile.ZipFile(archive) as zf:
+        assert "# Demo Skill v2" in zf.read("demo/SKILL.md").decode()

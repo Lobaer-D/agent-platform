@@ -8,6 +8,8 @@ upload step.
 
 import asyncio
 import json
+import os
+import shutil
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -39,6 +41,7 @@ from ..agents.presets import (
     load_preset,
     validate_skill_archive,
 )
+from ..workspace.preparation import extract_archive
 
 router = APIRouter(
     prefix="/api/admin/market",
@@ -136,6 +139,50 @@ def _relative_archive(request: Request, path: Path) -> str:
 def _write_archive(request: Request, fmt: str) -> Path:
     suffix = {"zip": ".zip", "tar": ".tar", "tar.gz": ".tar.gz"}[fmt]
     return _skill_store(request) / f"{uuid.uuid4().hex}{suffix}"
+
+
+def _skill_detail(request: Request, row: MarketSkill) -> dict:
+    path = Path(request.app.state.settings.data_dir) / row.archive_path
+    return {
+        **_skill_out(row),
+        "archive_size": path.stat().st_size if path.is_file() else 0,
+    }
+
+
+def _preview_root(request: Request, row: MarketSkill) -> Path:
+    settings = request.app.state.settings
+    archive = Path(settings.data_dir) / row.archive_path
+    if not archive.is_file():
+        raise HTTPException(
+            status_code=400,
+            detail="市场技能文件已丢失，请重新上传或安装",
+        )
+    root = Path(settings.data_dir) / "market-skill-preview" / row.id
+    marker = root / ".stamp"
+    stamp = str(archive.stat().st_mtime_ns)
+    if not marker.is_file() or marker.read_text(encoding="utf-8") != stamp:
+        shutil.rmtree(root, ignore_errors=True)
+        root.mkdir(parents=True, exist_ok=True)
+        extract_archive(
+            str(archive),
+            row.fmt,
+            str(root),
+            max_bytes=100 * 1024 * 1024,
+            max_files=2000,
+        )
+        marker.write_text(stamp, encoding="utf-8")
+    return root
+
+
+def _preset_skill_store(request: Request) -> Path:
+    directory = Path(request.app.state.settings.data_dir) / "preset-skills"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def _write_preset_archive(request: Request, fmt: str) -> Path:
+    suffix = {"zip": ".zip", "tar": ".tar", "tar.gz": ".tar.gz"}[fmt]
+    return _preset_skill_store(request) / f"{uuid.uuid4().hex}{suffix}"
 
 
 _TOOL_CACHE: dict[tuple[str, str], tuple[float, list[dict]]] = {}
@@ -616,3 +663,257 @@ async def remove_market_skill(
         path = Path(request.app.state.settings.data_dir) / row.archive_path
         path.unlink(missing_ok=True)
     return {"removed": market_id}
+
+
+@router.get("/skills/{market_id}")
+async def get_market_skill(
+    market_id: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketSkill, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="技能不存在")
+    return {
+        "skill": _skill_detail(request, row),
+        "bound_agents": await _bound_agents(session, "skill", row),
+    }
+
+
+@router.put("/skills/{market_id}")
+async def update_market_skill(
+    market_id: str,
+    body: MarketSkillUpdate,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketSkill, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="技能不存在")
+    name = (body.name if body.name is not None else row.name).strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="技能名称不能为空")
+    taken = await session.scalar(
+        select(MarketSkill.id).where(
+            MarketSkill.name == name, MarketSkill.id != row.id
+        )
+    )
+    if taken is not None:
+        raise HTTPException(
+            status_code=409, detail=f"技能名称已存在：{name}"
+        )
+    row.name = name
+    if body.description is not None:
+        row.description = body.description
+    await record_audit(
+        session,
+        user_id=user["id"],
+        username=user["username"],
+        action="market.skill.update",
+        resource_type="market_skill",
+        resource_id=row.id,
+        detail={"name": name},
+    )
+    await session.commit()
+    return {
+        "skill": _skill_detail(request, row),
+        "bound_agents": await _bound_agents(session, "skill", row),
+    }
+
+
+@router.get("/skills/{market_id}/files")
+async def list_market_skill_files(
+    market_id: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketSkill, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="技能不存在")
+    try:
+        root = _preview_root(request, row)
+    except HTTPException as exc:
+        return {"files": [], "total_bytes": 0, "error": str(exc.detail)}
+    except Exception as exc:
+        return {"files": [], "total_bytes": 0, "error": str(exc)}
+    files: list[dict] = []
+    total = 0
+    for current, _dirs, names in os.walk(root):
+        relative_dir = os.path.relpath(current, root).replace("\\", "/")
+        if relative_dir != ".":
+            files.append(
+                {"path": relative_dir, "size": 0, "is_dir": True}
+            )
+        for name in names:
+            if name == ".stamp":
+                continue
+            path = Path(current) / name
+            size = path.stat().st_size
+            total += size
+            files.append(
+                {
+                    "path": path.relative_to(root).as_posix(),
+                    "size": size,
+                    "is_dir": False,
+                }
+            )
+    files.sort(key=lambda item: item["path"])
+    return {"files": files, "total_bytes": total, "error": None}
+
+
+@router.get("/skills/{market_id}/file")
+async def read_market_skill_file(
+    market_id: str,
+    path: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketSkill, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="技能不存在")
+    try:
+        root = _preview_root(request, row).resolve()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    raw = root / path
+    if raw.is_symlink():
+        raise HTTPException(status_code=400, detail="非法文件路径")
+    target = raw.resolve()
+    if target != root and root not in target.parents:
+        raise HTTPException(status_code=400, detail="非法文件路径")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="文件不存在")
+    size = target.stat().st_size
+    data = target.read_bytes()
+    truncated = len(data) > 256 * 1024
+    if truncated:
+        data = data[: 256 * 1024]
+    binary = b"\x00" in data
+    text = ""
+    if not binary:
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            if truncated:
+                text = data.decode("utf-8", errors="replace")
+            else:
+                binary = True
+    return {
+        "path": path,
+        "size": size,
+        "truncated": truncated,
+        "binary": binary,
+        "content": text,
+    }
+
+
+@router.post("/skills/{market_id}/reupload")
+async def reupload_market_skill(
+    market_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketSkill, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="技能不存在")
+    if row.source != "upload":
+        raise HTTPException(
+            status_code=400, detail="只有上传的技能支持重新上传"
+        )
+    try:
+        fmt = archive_format(file.filename or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    target = _write_archive(request, fmt)
+    target.write_bytes(await file.read())
+    try:
+        validate_skill_archive(target, fmt)
+    except ValueError as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    old = (
+        Path(request.app.state.settings.data_dir) / row.archive_path
+        if row.archive_path
+        else None
+    )
+    row.archive_path = _relative_archive(request, target)
+    row.fmt = fmt
+    shutil.rmtree(
+        Path(request.app.state.settings.data_dir)
+        / "market-skill-preview"
+        / row.id,
+        ignore_errors=True,
+    )
+    await record_audit(
+        session,
+        user_id=user["id"],
+        username=user["username"],
+        action="market.skill.reupload",
+        resource_type="market_skill",
+        resource_id=row.id,
+        detail={"fmt": fmt},
+    )
+    await session.commit()
+    if old is not None:
+        old.unlink(missing_ok=True)
+    return {"skill": _skill_detail(request, row)}
+
+
+@router.post("/skills/{market_id}/sync")
+async def sync_market_skill(
+    market_id: str,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketSkill, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="技能不存在")
+    source = Path(request.app.state.settings.data_dir) / row.archive_path
+    if not source.is_file():
+        raise HTTPException(
+            status_code=400, detail="市场技能文件已丢失，请重新上传或安装"
+        )
+    rows = (await session.execute(select(AgentSettings))).scalars().all()
+    agents = 0
+    updated = 0
+    stale: list[Path] = []
+    for settings_row in rows:
+        preset = load_preset(settings_row)
+        matched = _skill_matches(preset, row)
+        if not matched:
+            continue
+        for skill in matched:
+            target = _write_preset_archive(request, row.fmt)
+            shutil.copy2(source, target)
+            if skill.archive_path:
+                stale.append(
+                    Path(request.app.state.settings.data_dir)
+                    / skill.archive_path
+                )
+            skill.archive_path = _relative_archive(request, target)
+            skill.fmt = row.fmt
+            skill.market_id = row.id
+            skill.source = "market"
+            updated += 1
+        settings_row.config = preset.model_dump(mode="json")
+        agents += 1
+    await record_audit(
+        session,
+        user_id=user["id"],
+        username=user["username"],
+        action="market.skill.sync",
+        resource_type="market_skill",
+        resource_id=row.id,
+        detail={"updated_agents": agents, "updated_skills": updated},
+    )
+    await session.commit()
+    for path in stale:
+        path.unlink(missing_ok=True)
+    return {"updated_agents": agents, "updated_skills": updated}
