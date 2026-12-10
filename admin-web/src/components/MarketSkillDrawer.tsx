@@ -102,6 +102,7 @@ export function MarketSkillDrawer({
   const [syncing, setSyncing] = useState(false);
   const [editForm] = Form.useForm();
   const marketIdRef = useRef<string | null>(marketId);
+  const requestedPathRef = useRef('');
 
   const treeData = useMemo(() => buildTree(files), [files]);
 
@@ -138,6 +139,7 @@ export function MarketSkillDrawer({
     setSelectedPath('');
     setContent(null);
     setActiveTab('overview');
+    requestedPathRef.current = '';
     setLoadingFile(false);
     setSaving(false);
     setSyncing(false);
@@ -153,21 +155,29 @@ export function MarketSkillDrawer({
   const openFile = async (path: string) => {
     if (!marketId) return;
     const id = marketId;
+    requestedPathRef.current = path;
     setSelectedPath(path);
+    setContent(null);
     setLoadingFile(true);
     try {
       const { data } = await api.get(
         `/api/admin/market/skills/${id}/file`,
         { params: { path } },
       );
-      if (marketIdRef.current !== id) return;
+      if (marketIdRef.current !== id || requestedPathRef.current !== path) {
+        return;
+      }
       setContent(data);
     } catch (error) {
-      if (marketIdRef.current === id) {
-        message.error(errorMessage(error));
+      if (marketIdRef.current !== id || requestedPathRef.current !== path) {
+        return;
       }
+      setContent(null);
+      message.error(errorMessage(error));
     } finally {
-      if (marketIdRef.current === id) setLoadingFile(false);
+      if (marketIdRef.current === id && requestedPathRef.current === path) {
+        setLoadingFile(false);
+      }
     }
   };
 
@@ -348,8 +358,9 @@ export function MarketSkillDrawer({
                     <Tree
                       treeData={treeData}
                       onSelect={(keys, info) => {
+                        if (!info.selected || keys.length === 0) return;
                         if (info.node.isLeaf) {
-                          void openFile(String(keys[0]));
+                          void openFile(String(info.node.key));
                         }
                       }}
                     />
@@ -360,35 +371,41 @@ export function MarketSkillDrawer({
                         </div>
                       ) : loadingFile ? (
                         <Spin />
-                      ) : content?.binary ? (
-                        <Alert
-                          type="info"
-                          showIcon
-                          message="二进制文件，不展示内容"
-                          description={`${selectedPath} · ${content.size} 字节`}
-                        />
+                      ) : content && content.path === selectedPath ? (
+                        content.binary ? (
+                          <Alert
+                            type="info"
+                            showIcon
+                            message="二进制文件，不展示内容"
+                            description={`${selectedPath} · ${content.size} 字节`}
+                          />
+                        ) : (
+                          <>
+                            <Space style={{ marginBottom: 8 }}>
+                              <strong>{selectedPath}</strong>
+                              <span style={{ color: '#6B6F76' }}>
+                                {content.size} 字节
+                              </span>
+                              {content.truncated && <Tag>已截断</Tag>}
+                            </Space>
+                            <pre
+                              style={{
+                                background: '#F7F8F9',
+                                padding: 12,
+                                borderRadius: 8,
+                                maxHeight: 420,
+                                overflow: 'auto',
+                                whiteSpace: 'pre-wrap',
+                              }}
+                            >
+                              {content.content}
+                            </pre>
+                          </>
+                        )
                       ) : (
-                        <>
-                          <Space style={{ marginBottom: 8 }}>
-                            <strong>{selectedPath}</strong>
-                            <span style={{ color: '#6B6F76' }}>
-                              {content?.size ?? 0} 字节
-                            </span>
-                            {content?.truncated && <Tag>已截断</Tag>}
-                          </Space>
-                          <pre
-                            style={{
-                              background: '#F7F8F9',
-                              padding: 12,
-                              borderRadius: 8,
-                              maxHeight: 420,
-                              overflow: 'auto',
-                              whiteSpace: 'pre-wrap',
-                            }}
-                          >
-                            {content?.content}
-                          </pre>
-                        </>
+                        <div style={{ color: '#6B6F76' }}>
+                          选择左侧文件查看内容
+                        </div>
                       )}
                     </div>
                   </div>
