@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..security.audit import record_audit
 from ..security.auth import get_current_user, hash_password, require_admin
 from ..db.engine import get_session
-from ..db.models import AgentAssignment, User
+from ..db.models import (
+    AgentAssignment,
+    PlatformSpace,
+    SandboxAssignment,
+    TraceMessage,
+    TraceSession,
+    User,
+)
 
 router = APIRouter(
     prefix="/api/admin/users",
@@ -42,6 +49,20 @@ class AgentRef(BaseModel):
 
 class AssignmentsIn(BaseModel):
     agents: list[AgentRef] = []
+
+
+async def _other_active_admins(session: AsyncSession, user_id: str) -> int:
+    return (
+        await session.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(
+                User.role == "admin",
+                User.status == "active",
+                User.id != user_id,
+            )
+        )
+    ) or 0
 
 
 def _out(user: User, assigned: int = 0) -> dict:
@@ -141,6 +162,21 @@ async def update_user(
         raise HTTPException(status_code=404, detail="用户不存在")
     if user.id == current["id"] and body.status == "disabled":
         raise HTTPException(status_code=400, detail="不能禁用自己")
+    if user.role == "admin" and body.role == "user":
+        if user.id == current["id"]:
+            raise HTTPException(status_code=400, detail="不能降级自己")
+        if await _other_active_admins(session, user.id) == 0:
+            raise HTTPException(
+                status_code=400, detail="不能降级最后一个管理员"
+            )
+    if (
+        user.role == "admin"
+        and body.status == "disabled"
+        and await _other_active_admins(session, user.id) == 0
+    ):
+        raise HTTPException(
+            status_code=400, detail="不能禁用最后一个管理员"
+        )
     if body.display_name is not None:
         user.display_name = body.display_name
     if body.status is not None:
@@ -185,24 +221,91 @@ async def reset_password(
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def disable_user(
+async def delete_user(
     user_id: str,
+    request: Request,
     current: dict = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> None:
     if user_id == current["id"]:
-        raise HTTPException(status_code=400, detail="不能禁用自己")
+        raise HTTPException(status_code=400, detail="不能删除自己")
     user = await session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="用户不存在")
-    user.status = "disabled"
+    if user.role == "admin" and await _other_active_admins(
+        session, user.id
+    ) == 0:
+        raise HTTPException(
+            status_code=400, detail="不能删除最后一个管理员"
+        )
+
+    storage = request.app.state.storage
+    if await storage.list_agents(user_id):
+        raise HTTPException(
+            status_code=409,
+            detail="该用户名下仍有智能体，请先删除或转移",
+        )
+    if await storage.list_knowledge_bases(user_id):
+        raise HTTPException(
+            status_code=409,
+            detail="该用户名下仍有知识库，请先删除",
+        )
+
+    assignments = (
+        await session.execute(
+            select(AgentAssignment).where(
+                AgentAssignment.user_id == user_id
+            )
+        )
+    ).scalars().all()
+    for agent_id in {item.agent_id for item in assignments}:
+        for record in await storage.list_sessions(user_id, agent_id):
+            await storage.delete_session(user_id, agent_id, record.id)
+
+    for credential in await storage.list_credentials(user_id):
+        await storage.delete_credential(user_id, credential.id)
+    for profile in await storage.list_voice_profiles(user_id):
+        await storage.delete_voice_profile(user_id, profile.id)
+
+    trace_ids = (
+        await session.execute(
+            select(TraceSession.session_id).where(
+                TraceSession.user_id == user_id
+            )
+        )
+    ).scalars().all()
+    if trace_ids:
+        await session.execute(
+            delete(TraceMessage).where(
+                TraceMessage.session_id.in_(trace_ids)
+            )
+        )
+    await session.execute(
+        delete(TraceSession).where(TraceSession.user_id == user_id)
+    )
+    await session.execute(
+        delete(PlatformSpace).where(PlatformSpace.user_id == user_id)
+    )
+    await session.execute(
+        delete(SandboxAssignment).where(
+            SandboxAssignment.user_id == user_id
+        )
+    )
+    await session.execute(
+        delete(AgentAssignment).where(
+            AgentAssignment.user_id == user_id
+        )
+    )
+    await session.delete(user)
+
     await record_audit(
         session,
         user_id=current["id"],
         username=current["username"],
-        action="user.disable",
+        action="user.delete",
         resource_type="user",
-        resource_id=user.id,
+        resource_id=user_id,
+        detail={"username": user.username, "role": user.role},
     )
     await session.commit()
 

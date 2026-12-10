@@ -95,3 +95,100 @@ async def test_admin_cannot_disable_self(client):
         json={"status": "disabled"},
     )
     assert response.status_code == 400
+
+
+async def test_admin_cannot_demote_self(client):
+    token = await login(client)
+    me = await client.get("/api/auth/me", headers=auth(token))
+    response = await client.patch(
+        f"/api/admin/users/{me.json()['id']}",
+        headers=auth(token),
+        json={"role": "user"},
+    )
+    assert response.status_code == 400
+    assert "降级" in response.json()["detail"]
+
+
+async def test_delete_user_cleans_assignments_and_sessions(client, app):
+    from agent_platform.db.models import AgentAssignment, User
+    from tests.test_admin_agents import _seed_credential
+
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+    credential_id = await _seed_credential(app, admin_id)
+    await client.put(
+        f"/api/admin/agents/{agent_id}/preset?owner_id={admin_id}",
+        headers=auth(token),
+        json={
+            "chat_model_config": {
+                "type": "openai_credential",
+                "credential_id": credential_id,
+                "model": "gpt-4o-mini",
+                "model_class": "",
+                "parameters": {},
+            }
+        },
+    )
+
+    created = await client.post(
+        "/api/admin/users",
+        headers=auth(token),
+        json={"username": "erase", "password": "erase123"},
+    )
+    user_id = created.json()["id"]
+    await client.put(
+        f"/api/admin/users/{user_id}/agents",
+        headers=auth(token),
+        json={"agents": [{"owner_id": admin_id, "agent_id": agent_id}]},
+    )
+
+    user_token = await login(client, "erase", "erase123")
+    session = await client.post(
+        f"/api/agents/{agent_id}/sessions", headers=auth(user_token)
+    )
+    assert session.status_code == 201, session.text
+    assert await app.state.storage.list_sessions(user_id, agent_id) != []
+
+    removed = await client.delete(
+        f"/api/admin/users/{user_id}", headers=auth(token)
+    )
+    assert removed.status_code == 204, removed.text
+
+    async with app.state.platform_session_factory() as session:
+        assert await session.get(User, user_id) is None
+        assert (
+            await session.scalar(
+                select(AgentAssignment).where(
+                    AgentAssignment.user_id == user_id
+                )
+            )
+        ) is None
+    assert await app.state.storage.list_sessions(user_id, agent_id) == []
+
+
+async def test_delete_user_guards(client, app):
+    token = await login(client)
+    me = await client.get("/api/auth/me", headers=auth(token))
+    assert (
+        await client.delete(
+            f"/api/admin/users/{me.json()['id']}", headers=auth(token)
+        )
+    ).status_code == 400
+
+    created = await client.post(
+        "/api/admin/users",
+        headers=auth(token),
+        json={
+            "username": "owner",
+            "password": "owner123",
+            "role": "admin",
+        },
+    )
+    owner_id = created.json()["id"]
+    await _seed_agent(app, owner_id, "Owned")
+    response = await client.delete(
+        f"/api/admin/users/{owner_id}", headers=auth(token)
+    )
+    assert response.status_code == 409
+    assert "智能体" in response.json()["detail"]
