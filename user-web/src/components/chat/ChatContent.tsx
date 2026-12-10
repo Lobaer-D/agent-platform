@@ -366,12 +366,22 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 					/>
 				))}
 			{loading ? (
-				<div className="flex flex-1 w-full items-center justify-center">
-					{showSpinner ? <Spinner className="size-5 text-muted-foreground" /> : null}
+				<div className="flex flex-1 w-full flex-col items-center justify-center gap-3">
+					{showSpinner ? (
+							<>
+								<Spinner className="size-5 text-muted-foreground" />
+								<span className="text-sm text-muted-foreground">
+									{t('brand.loading')}
+								</span>
+							</>
+						) : null}
 				</div>
 			) : isEmpty ? (
-				<span className="text-center text-4xl font-light tracking-[-0.035em] text-foreground mb-2">
+				<span className="mb-2 flex flex-col items-center gap-3 px-6 text-center text-2xl font-light tracking-[-0.035em] text-foreground sm:text-4xl">
 					{t('chat.greeting')}
+					<span className="text-sm font-normal text-muted-foreground">
+						{t('brand.onboarding')}
+					</span>
 				</span>
 			) : (
 				<MessageScrollerProvider autoScroll={true} defaultScrollPosition={'end'}>

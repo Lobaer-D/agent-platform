@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400">
+  <defs>
+    <g id="roword">
+      <!-- R：斜腿即主根，等宽下行后收尖 -->
+      <path d="M120 93 V310" stroke="currentColor" stroke-width="34" fill="none" stroke-linecap="butt"/>
+      <path d="M120 110 H225 A55 55 0 0 1 225 220 H120"
+            stroke="currentColor" stroke-width="34" fill="none"
+            stroke-linejoin="miter" stroke-linecap="butt"/>
+      <path d="M110.7 234.2 L193.5 288.2 L258 310 L212.1 259.8 L129.3 205.8 Z" fill="currentColor"/>
+      <!-- o：萝卜横截面，外缘对齐基线 -->
+      <circle cx="395" cy="234" r="59" stroke="currentColor" stroke-width="34" fill="none"/>
+      <circle cx="395" cy="234" r="28" stroke="currentColor" stroke-width="3.5" fill="none"/>
+      <!-- B：两个碗的外缘分别对齐帽线与基线 -->
+      <path d="M510 93 V310" stroke="currentColor" stroke-width="34" fill="none" stroke-linecap="butt"/>
+      <path d="M510 110 H560 A45 45 0 0 1 560 200 H510"
+            stroke="currentColor" stroke-width="34" fill="none" stroke-linecap="butt"/>
+      <path d="M510 200 H556.5 A46.5 46.5 0 0 1 556.5 293 H510"
+            stroke="currentColor" stroke-width="34" fill="none" stroke-linecap="butt"/>
+      <!-- o -->
+      <circle cx="720" cy="234" r="59" stroke="currentColor" stroke-width="34" fill="none"/>
+      <circle cx="720" cy="234" r="28" stroke="currentColor" stroke-width="3.5" fill="none"/>
+    </g>
+  </defs>
+  <rect width="900" height="400" fill="#1C1C1C"/>
+  <g transform="translate(1,-1)">
+    <use href="#roword" color="#FF5C46"/>
+    <!-- R 的面罩视野窗，与图标同构 -->
+    <rect x="152" y="158" width="96" height="14" rx="7" fill="#FFE9E3"/>
+  </g>
+</svg>

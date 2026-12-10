@@ -434,6 +434,27 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 	);
 	const backgroundUnavailable = !!backgroundError || backgroundPaused;
 
+	// Brand voice for "task complete": announce a background tool
+	// finishing, but only on a real running→completed transition. The
+	// first snapshot seeds the baseline so tasks that finished before the
+	// panel was opened do not re-announce.
+	const seenTaskStatus = useRef<Map<string, string>>(new Map());
+	useEffect(() => {
+		const tasks = backgroundData?.tasks;
+		if (!tasks) return;
+		const seen = seenTaskStatus.current;
+		if (seen.size === 0) {
+			for (const task of tasks) seen.set(task.task_id, task.status);
+			return;
+		}
+		for (const task of tasks) {
+			if (task.status === 'completed' && seen.get(task.task_id) === 'running') {
+				toast.success(t('brand.done'));
+			}
+			seen.set(task.task_id, task.status);
+		}
+	}, [backgroundData, t]);
+
 	/**
 	 * Persist a knowledge-base attachment change. `null` detaches every
 	 * knowledge base from this session, removing the `RAGMiddleware`.

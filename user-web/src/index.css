@@ -89,6 +89,13 @@ svg.lucide {
 
 	--primary-foreground: oklch(0.985 0 0);
 
+	/* RoBo brand accent. Kept separate from --primary so the neutral UI
+	   base stays intact; use for logo, key CTAs and active accents. */
+	--brand: #ff5c46;
+	--brand-foreground: #1a0c09;
+	--brand-soft: rgba(255, 92, 70, 0.1);
+	--brand-border: rgba(255, 92, 70, 0.45);
+
 	/* --secondary: oklch(0.97 0 0); */
 	--secondary: #f7f8f9;
 
@@ -192,6 +199,10 @@ svg.lucide {
 	--color-secondary: var(--secondary);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-primary: var(--primary);
+	--color-brand: var(--brand);
+	--color-brand-foreground: var(--brand-foreground);
+	--color-brand-soft: var(--brand-soft);
+	--color-brand-border: var(--brand-border);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-popover: var(--popover);
 	--color-card-foreground: var(--card-foreground);
@@ -221,6 +232,11 @@ svg.lucide {
 	--popover-foreground: oklch(0.985 0 0);
 	--primary: oklch(0.922 0 0);
 	--primary-foreground: oklch(0.205 0 0);
+
+	--brand: #ff6a56;
+	--brand-foreground: #1a0c09;
+	--brand-soft: rgba(255, 92, 70, 0.14);
+	--brand-border: rgba(255, 92, 70, 0.5);
 	--secondary: #1e2027;
 	--secondary-foreground: oklch(0.985 0 0);
 	--muted: #1e2027;

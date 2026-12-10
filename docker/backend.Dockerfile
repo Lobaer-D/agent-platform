@@ -31,16 +31,25 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY --from=builder /app /app
-COPY docker/backend-entrypoint.sh /usr/local/bin/backend-entrypoint.sh
+# 系统依赖放在复制源码之前，避免每次改后端代码都重新 apt/npm。
+# 国内网络可通过 .env 的 APT_MIRROR / NPM_REGISTRY 切换镜像源，
+# 默认值保持官方源；例如 APT_MIRROR=mirrors.aliyun.com。
+ARG APT_MIRROR=deb.debian.org
+ARG NPM_REGISTRY=https://registry.npmjs.org
+
 # Node.js 供 stdio MCP 使用（平台预设里以 npx 启动的 MCP，如 amap-maps，
 # 需要容器内存在 node/npx）；同时预装常用 MCP 包，避免运行时联网下载。
-RUN apt-get update \
+RUN sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends nodejs npm \
+    && npm config set registry "${NPM_REGISTRY}" \
     && npm install -g @amap/amap-maps-mcp-server \
     && npm cache clean --force \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app /app
+COPY docker/backend-entrypoint.sh /usr/local/bin/backend-entrypoint.sh
 RUN chmod +x /usr/local/bin/backend-entrypoint.sh \
     && mkdir -p /app/data
 

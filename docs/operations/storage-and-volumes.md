@@ -27,7 +27,7 @@ volumes:
   pgdata:
   redisdata:
   backend_data:
-    name: agent-platform-backend-data
+    name: robo-backend-data
 ```
 
 ### 1.2 运行中的实际挂载
@@ -36,19 +36,19 @@ volumes:
 $ docker inspect agent-platform-backend-1 \
     --format '{{range .Mounts}}{{.Type}} | {{.Name}} | {{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
 
-volume | agent-platform-backend-data |
-  /var/lib/docker/volumes/agent-platform-backend-data/_data -> /app/data
+volume | robo-backend-data |
+  /var/lib/docker/volumes/robo-backend-data/_data -> /app/data
 ```
 
 ```text
-$ docker volume inspect agent-platform-backend-data \
+$ docker volume inspect robo-backend-data \
     --format '{{.Name}} driver={{.Driver}} mountpoint={{.Mountpoint}}'
 
-agent-platform-backend-data driver=local
-  mountpoint=/var/lib/docker/volumes/agent-platform-backend-data/_data
+robo-backend-data driver=local
+  mountpoint=/var/lib/docker/volumes/robo-backend-data/_data
 ```
 
-> 2026-12-07 起卷名改为 `agent-platform-backend-data`（OpenSandbox PVC 不接受下划线）；
+> 2026-12-07 起卷名改为 `robo-backend-data`（OpenSandbox PVC 不接受下划线）；
 > 旧卷 `agent-platform_backend_data` 需按 §3.4 迁移。上面的命令已按新卷名给出。
 
 结论：
@@ -146,7 +146,7 @@ docker compose stop backend
 # 2. 建好宿主机目录并复制数据
 mkdir -p /srv/agent-platform/data
 docker run --rm \
-  -v agent-platform-backend-data:/from \
+  -v robo-backend-data:/from \
   -v /srv/agent-platform/data:/to \
   alpine sh -c 'cp -a /from/. /to/'
 
@@ -192,20 +192,20 @@ volumes:
 
   ```bash
   docker run --rm \
-    -v agent-platform-backend-data:/data \
+    -v robo-backend-data:/data \
     -v <备份目录>:/backup \
     alpine tar czf /backup/backend-data.tgz -C /data .
   ```
 
 旧卷迁移（卷名从 `agent-platform_backend_data` 改为
-`agent-platform-backend-data`）：
+`robo-backend-data`）：
 
 ```bash
 docker compose stop backend
-docker volume create agent-platform-backend-data
+docker volume create robo-backend-data
 docker run --rm \
   -v agent-platform_backend_data:/from \
-  -v agent-platform-backend-data:/to \
+  -v robo-backend-data:/to \
   alpine sh -c 'cp -a /from/. /to/'
 ```
 
@@ -213,7 +213,7 @@ docker run --rm \
 
 ## 4. 注意事项
 
-- `backend_data` 显式命名为 `agent-platform-backend-data`（OpenSandbox 的
+- `backend_data` 显式命名为 `robo-backend-data`（OpenSandbox 的
   PVC 卷名必须符合 DNS-1123，不允许下划线）；其他卷仍带 Compose 项目前缀。
   **修改项目名会生成一个全新的空卷**，迁移时容易踩坑。
 - 不要把 `/app/data` 打进镜像；当前实现没有这样做。

@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     ] = "new_session"
     sandbox_mount_mode: Literal["pvc", "host"] = "pvc"
     sandbox_volume_name: str = Field(
-        default="agent-platform-backend-data",
+        default="robo-backend-data",
         pattern=r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
     )
     sandbox_volume_workspaces_subpath: str = "workspaces"
@@ -107,7 +107,7 @@ class Settings(BaseSettings):
     # Shared sandbox cache (npm/pip/uv) mounted at cache_mount_path.
     # A per-user subpath keeps one user's cache out of another's.
     sandbox_cache_volume_name: str = Field(
-        default="agent-platform-sandbox-cache",
+        default="robo-sandbox-cache",
         pattern=r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
     )
     sandbox_cache_subpath: str = "users"

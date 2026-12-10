@@ -24,7 +24,7 @@ def _workspace(tmp_path, mount_mode="pvc"):
         user_id=USER_ID,
         workspace_subpath=WORKSPACE_ID,
         mount_mode=mount_mode,
-        volume_name="agent-platform-backend-data",
+        volume_name="robo-backend-data",
         volume_subpath=f"workspaces/{USER_ID}",
         host_path=f"/srv/workspaces/{USER_ID}",
     )
@@ -38,7 +38,7 @@ def test_pvc_volume_spec_and_workdir(tmp_path):
     volume = workspace._volumes()[0]
     assert volume.mount_path == "/workspace"
     assert volume.read_only is False
-    assert volume.pvc.claim_name == "agent-platform-backend-data"
+    assert volume.pvc.claim_name == "robo-backend-data"
     assert volume.sub_path == f"workspaces/{USER_ID}"
 
 
@@ -68,7 +68,7 @@ async def test_create_sandbox_uses_metadata_safe_workspace_id(
         workspace_id="_shared",
         user_id=USER_ID,
         workspace_subpath="_shared",
-        volume_name="agent-platform-backend-data",
+        volume_name="robo-backend-data",
         volume_subpath=f"workspaces/{USER_ID}",
     )
     captured = {}
@@ -100,9 +100,9 @@ def test_pvc_cache_volume_spec(tmp_path):
         workspace_id=WORKSPACE_ID,
         user_id=USER_ID,
         workspace_subpath=WORKSPACE_ID,
-        volume_name="agent-platform-backend-data",
+        volume_name="robo-backend-data",
         volume_subpath=f"workspaces/{USER_ID}",
-        cache_volume_name="agent-platform-sandbox-cache",
+        cache_volume_name="robo-sandbox-cache",
         cache_subpath=f"users/{USER_ID}",
     )
 
@@ -111,7 +111,7 @@ def test_pvc_cache_volume_spec(tmp_path):
     assert workspace_volume.mount_path == "/workspace"
     assert cache_volume.mount_path == "/root/.cache"
     assert cache_volume.read_only is False
-    assert cache_volume.pvc.claim_name == "agent-platform-sandbox-cache"
+    assert cache_volume.pvc.claim_name == "robo-sandbox-cache"
     assert cache_volume.sub_path == f"users/{USER_ID}"
     assert cache_volume.name == mounted_cache_volume_name(USER_ID, WORKSPACE_ID)
 
@@ -648,7 +648,7 @@ async def test_build_and_start_passes_cache_volume(monkeypatch, tmp_path):
     manager = PlatformOpenSandboxWorkspaceManager(
         workspace_root=str(tmp_path / "workspaces"),
         domain="sandbox:8090",
-        cache_volume_name="agent-platform-sandbox-cache",
+        cache_volume_name="robo-sandbox-cache",
         cache_subpath="users",
         cache_mount_path="/root/.cache",
     )
@@ -666,7 +666,7 @@ async def test_build_and_start_passes_cache_volume(monkeypatch, tmp_path):
         agent_id="agent-1",
     )
 
-    assert workspace.cache_volume_name == "agent-platform-sandbox-cache"
+    assert workspace.cache_volume_name == "robo-sandbox-cache"
     assert workspace.cache_subpath == f"users/{USER_ID}"
     assert workspace.cache_mount_path == "/root/.cache"
 

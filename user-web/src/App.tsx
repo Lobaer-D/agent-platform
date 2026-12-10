@@ -1,7 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Onborda, OnbordaProvider } from 'onborda';
 import { useEffect, useMemo } from 'react';
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
+import {
+	createBrowserRouter,
+	Navigate,
+	RouterProvider,
+} from 'react-router-dom';
 import { Toaster } from 'sonner';
 
 import { getToken } from '@/api/client';
@@ -16,10 +20,22 @@ import { queryClient } from '@/lib/query-client';
 import { ChatPage } from '@/pages/chat';
 import { LoginPage } from '@/pages/login';
 import { SpacesPage } from '@/pages/spaces';
+import { WelcomePage } from '@/pages/welcome';
+
+/**
+ * Gate for the signed-in app. Unauthenticated visitors are sent to the
+ * public landing page; the app chrome only mounts once a token exists.
+ */
+function RequireAuth() {
+	if (!getToken()) return <Navigate to="/welcome" replace />;
+	return <AppLayout />;
+}
 
 const router = createBrowserRouter([
+	{ path: '/welcome', element: <WelcomePage />, errorElement: <RouteError /> },
+	{ path: '/login', element: <LoginPage />, errorElement: <RouteError /> },
 	{
-		element: <AppLayout />,
+		element: <RequireAuth />,
 		errorElement: <RouteError />,
 		children: [
 			{
@@ -48,10 +64,6 @@ function App() {
 	const { t } = useTranslation();
 	const tours = useMemo(() => [buildChatTour(t)], [t]);
 	useEffect(subscribeToVoiceProfileChanges, []);
-
-	if (!getToken()) {
-		return <LoginPage />;
-	}
 
 	return (
 		<QueryClientProvider client={queryClient}>

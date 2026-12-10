@@ -1,11 +1,11 @@
 # 沙箱基础镜像：预置国内镜像源，供智能体在沙箱内安装依赖。
 #
 # 构建（仓库根目录）：
-#   docker build -f docker/sandbox.Dockerfile -t agent-platform-sandbox:latest .
+#   docker build -f docker/sandbox.Dockerfile -t robo-sandbox:latest .
 #
 # 使用：在根目录 .env 设置
 #   SANDBOX_BACKEND=opensandbox
-#   SANDBOX_IMAGE=agent-platform-sandbox:latest
+#   SANDBOX_IMAGE=robo-sandbox:latest
 #
 # 如需换成阿里云源，把下面的 tuna 地址替换为：
 #   apt:  https://mirrors.aliyun.com/debian

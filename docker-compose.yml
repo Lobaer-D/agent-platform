@@ -8,7 +8,7 @@
 #   docker compose down               # 停止并删除容器
 #   docker compose logs -f backend    # 查看某个服务日志
 
-name: agent-platform
+name: robo
 
 services:
   # ------------------------------------------------------------------
@@ -71,12 +71,18 @@ services:
   # 三个应用
   # ------------------------------------------------------------------
   backend:
+    image: robo-backend
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
+      # 构建阶段走宿主网络，避免 Docker 默认 NAT 下 apt/npm 极慢。
+      network: host
       args:
         # 后端构建使用的 uv 镜像；内网或镜像站可替换。
         UV_IMAGE: ${UV_IMAGE:-ghcr.io/astral-sh/uv:0.8}
+        # 国内网络可换成 mirrors.aliyun.com / registry.npmmirror.com。
+        APT_MIRROR: ${APT_MIRROR:-deb.debian.org}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     environment:
       # 容器内连接 compose 网络中的 postgres / redis，主机名不能用 localhost。
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-platform}:${POSTGRES_PASSWORD:-platform}@postgres:5432/${POSTGRES_DB:-platform}
@@ -106,7 +112,7 @@ services:
       SANDBOX_IMAGE_DIGEST: ${SANDBOX_IMAGE_DIGEST:-}
       SANDBOX_IMAGE_ROLLOUT: ${SANDBOX_IMAGE_ROLLOUT:-new_session}
       SANDBOX_MOUNT_MODE: ${SANDBOX_MOUNT_MODE:-pvc}
-      SANDBOX_VOLUME_NAME: ${SANDBOX_VOLUME_NAME:-agent-platform-backend-data}
+      SANDBOX_VOLUME_NAME: ${SANDBOX_VOLUME_NAME:-robo-backend-data}
       SANDBOX_VOLUME_WORKSPACES_SUBPATH: ${SANDBOX_VOLUME_WORKSPACES_SUBPATH:-workspaces}
       SANDBOX_TIMEOUT_SECONDS: ${SANDBOX_TIMEOUT_SECONDS:-1800}
       SANDBOX_LIFETIME_SECONDS: ${SANDBOX_LIFETIME_SECONDS:-86400}
@@ -130,7 +136,7 @@ services:
       SANDBOX_HOST_WORKSPACE_ROOT: ${SANDBOX_HOST_WORKSPACE_ROOT:-}
       # 沙箱共享缓存（npm/pip/uv）：后端与沙箱挂同一个卷，
       # 每个用户一个子目录，避免每次新建沙箱都重新下载 MCP 依赖。
-      SANDBOX_CACHE_VOLUME_NAME: ${SANDBOX_CACHE_VOLUME_NAME:-agent-platform-sandbox-cache}
+      SANDBOX_CACHE_VOLUME_NAME: ${SANDBOX_CACHE_VOLUME_NAME:-robo-sandbox-cache}
       SANDBOX_CACHE_SUBPATH: ${SANDBOX_CACHE_SUBPATH:-users}
       SANDBOX_CACHE_MOUNT_PATH: ${SANDBOX_CACHE_MOUNT_PATH:-/root/.cache}
       SANDBOX_CACHE_DIR: /app/sandbox-cache
@@ -179,9 +185,11 @@ services:
     restart: unless-stopped
 
   admin-web:
+    image: robo-admin-web
     build:
       context: .
       dockerfile: docker/admin-web.Dockerfile
+      network: host
     ports:
       # 管理端入口：http://localhost:8080/admin/
       - "${ADMIN_WEB_PORT:-8080}:80"
@@ -196,9 +204,11 @@ services:
     restart: unless-stopped
 
   user-web:
+    image: robo-user-web
     build:
       context: .
       dockerfile: docker/user-web.Dockerfile
+      network: host
     ports:
       # 用户端入口：http://localhost:8081/
       - "${USER_WEB_PORT:-8081}:80"
@@ -343,11 +353,11 @@ volumes:
   pgdata:
   redisdata:
   backend_data:
-    name: agent-platform-backend-data
+    name: robo-backend-data
   # 沙箱共享缓存：backend 与 opensandbox-server 创建的沙箱都挂这个卷，
   # 沙箱内挂到 /root/.cache，MCP/npm/pip 下载结果可跨沙箱复用。
   sandbox_cache:
-    name: agent-platform-sandbox-cache
+    name: robo-sandbox-cache
   opensandbox_state:
   # Langfuse 自托管数据（仅 --profile langfuse 时创建/使用）。
   langfuse_clickhouse_data:

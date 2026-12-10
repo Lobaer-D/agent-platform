@@ -103,7 +103,7 @@ Windows / backend 机器                         192.168.1.85
 ```dotenv
 SANDBOX_RUNTIME_MODE=hybrid
 SANDBOX_MOUNT_MODE=pvc
-SANDBOX_VOLUME_NAME=agent-platform-backend-data
+SANDBOX_VOLUME_NAME=robo-backend-data
 SANDBOX_VOLUME_WORKSPACES_SUBPATH=workspaces
 ```
 
@@ -114,7 +114,7 @@ SANDBOX_VOLUME_WORKSPACES_SUBPATH=workspaces
 ```dotenv
 SANDBOX_RUNTIME_MODE=full
 SANDBOX_MOUNT_MODE=pvc
-SANDBOX_VOLUME_NAME=agent-platform-backend-data
+SANDBOX_VOLUME_NAME=robo-backend-data
 ```
 
 所有文件操作都在沙箱内完成。远程部署可以正常工作，只是文件面板的每次
@@ -165,7 +165,7 @@ nc -vz 192.168.1.85 2049
 
 ### 3.3 创建目录并迁移已有工作区
 
-如果远程已经有 Docker 卷 `agent-platform-backend-data`（里面是
+如果远程已经有 Docker 卷 `robo-backend-data`（里面是
 `workspaces/<user>/...`），把数据复制到 NFS 导出目录：
 
 ```bash
@@ -176,13 +176,13 @@ mkdir -p /home/asd/agent-platform-data/sandbox-cache
 # 注意：源卷里的 workspaces/ 是子目录，目标是 workspaces 目录本身，
 # 所以复制的是 /from/workspaces/. 而不是 /from/.
 docker run --rm \
-  -v agent-platform-backend-data:/from \
+  -v robo-backend-data:/from \
   -v /home/asd/agent-platform-data/workspaces:/to \
   alpine sh -c 'cp -a /from/workspaces/. /to/'
 
 # 缓存卷通常可以为空；如果已有数据也一起复制
 docker run --rm \
-  -v agent-platform-sandbox-cache:/from \
+  -v robo-sandbox-cache:/from \
   -v /home/asd/agent-platform-data/sandbox-cache:/to \
   alpine sh -c 'cp -a /from/. /to/'
 
@@ -191,7 +191,7 @@ find /home/asd/agent-platform-data/workspaces -maxdepth 1 -mindepth 1 -type d | 
 ```
 
 > 迁移时最好先停 backend，并杀掉所有沙箱，避免复制过程中有人写入。
-> 原卷 `agent-platform-backend-data` 保留不删，作为回滚备份。
+> 原卷 `robo-backend-data` 保留不删，作为回滚备份。
 
 ### 3.4 配置 NFS 导出
 
@@ -301,14 +301,14 @@ services:
 
 volumes:
   backend_workspaces_nfs:
-    name: agent-platform-workspaces-nfs
+    name: robo-workspaces-nfs
     driver: local
     driver_opts:
       type: nfs
       o: "addr=${NFS_SERVER},rw,nfsvers=4.1"
       device: ":${NFS_WORKSPACES_EXPORT}"
   sandbox_cache_nfs:
-    name: agent-platform-sandbox-cache-nfs
+    name: robo-sandbox-cache-nfs
     driver: local
     driver_opts:
       type: nfs
@@ -327,7 +327,7 @@ SANDBOX_BACKEND=opensandbox
 SANDBOX_DOMAIN=192.168.1.85:8090
 SANDBOX_PROTOCOL=http
 SANDBOX_API_KEY=<与远程 config.toml 一致>
-SANDBOX_IMAGE=agent-platform-sandbox:latest
+SANDBOX_IMAGE=robo-sandbox:latest
 
 # ---- hybrid：文件面板/技能本地，工具走沙箱 ----
 SANDBOX_RUNTIME_MODE=hybrid
@@ -339,9 +339,9 @@ SANDBOX_HOST_WORKSPACE_ROOT=/home/asd/agent-platform-data/workspaces
 SANDBOX_HOST_CACHE_ROOT=/home/asd/agent-platform-data/sandbox-cache/users
 
 # host 模式忽略下面三个 pvc 变量；保留是为了切回 pvc 时不用重写
-SANDBOX_VOLUME_NAME=agent-platform-backend-data-shared
+SANDBOX_VOLUME_NAME=robo-backend-data-shared
 SANDBOX_VOLUME_WORKSPACES_SUBPATH=workspaces
-SANDBOX_CACHE_VOLUME_NAME=agent-platform-sandbox-cache-shared
+SANDBOX_CACHE_VOLUME_NAME=robo-sandbox-cache-shared
 
 # ---- backend 本地 NFS 卷 ----
 NFS_SERVER=192.168.1.85
@@ -379,8 +379,8 @@ docker compose -f docker-compose.yml -f docker-compose.nfs.yml up -d --no-build 
 docker inspect agent-platform-backend-1 \
   --format '{{range .Mounts}}{{.Type}} {{.Name}} -> {{.Destination}}{{"\n"}}{{end}}'
 # 预期包含：
-# volume agent-platform-workspaces-nfs -> /app/data/workspaces
-# volume agent-platform-sandbox-cache-nfs -> /app/sandbox-cache
+# volume robo-workspaces-nfs -> /app/data/workspaces
+# volume robo-sandbox-cache-nfs -> /app/sandbox-cache
 
 docker compose exec -T backend python - <<'PY'
 import os
@@ -486,9 +486,9 @@ SANDBOX_BACKEND=opensandbox
 SANDBOX_DOMAIN=opensandbox-server:8090   # 同 compose 网络
 SANDBOX_RUNTIME_MODE=hybrid
 SANDBOX_MOUNT_MODE=pvc
-SANDBOX_VOLUME_NAME=agent-platform-backend-data
+SANDBOX_VOLUME_NAME=robo-backend-data
 SANDBOX_VOLUME_WORKSPACES_SUBPATH=workspaces
-SANDBOX_CACHE_VOLUME_NAME=agent-platform-sandbox-cache
+SANDBOX_CACHE_VOLUME_NAME=robo-sandbox-cache
 ```
 
 backend 与沙箱挂同一个命名卷，路径同构，不需要 NFS、不需要
@@ -503,7 +503,7 @@ backend 与沙箱挂同一个命名卷，路径同构，不需要 NFS、不需�
 ```bash
 # 本机：打包
 docker run --rm \
-  -v agent-platform-backend-data:/data \
+  -v robo-backend-data:/data \
   -v "$PWD/.tmp:/backup" \
   alpine tar czf /backup/workspaces.tgz -C /data workspaces
 
@@ -536,7 +536,7 @@ docker compose stop backend
 docker compose up -d --no-build backend
 ```
 
-原远程卷 `agent-platform-backend-data` 仍在，可作为回滚数据源。
+原远程卷 `robo-backend-data` 仍在，可作为回滚数据源。
 
 ---
 
@@ -554,7 +554,7 @@ docker compose up -d --no-build backend
 | 文件已写入但短时间不可见 | NFS 属性缓存 | 等 1–3 秒；必要时给 backend NFS 卷加 `actimeo=1` 或 `lookupcache=none`（会降低性能） |
 | 删除空间后文件还在 | 平台不清理远程目录 | 见 6.2，增加清理任务 |
 | `!override` 报错 | Compose 版本过旧 | 升级 Compose ≥ 2.24，或手工把 base 的缓存挂载去掉 |
-| 改了 NFS 路径后仍挂旧目录 | Docker 卷保留了旧的 `driver_opts` | `docker volume rm agent-platform-workspaces-nfs agent-platform-sandbox-cache-nfs` 后重新 `up`（先停 backend） |
+| 改了 NFS 路径后仍挂旧目录 | Docker 卷保留了旧的 `driver_opts` | `docker volume rm robo-workspaces-nfs robo-sandbox-cache-nfs` 后重新 `up`（先停 backend） |
 
 排查顺序：
 

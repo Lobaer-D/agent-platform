@@ -24,7 +24,7 @@ def test_sandbox_defaults(tmp_path):
     assert settings.sandbox_image_digest == ""
     assert settings.sandbox_image_rollout == "new_session"
     assert settings.sandbox_mount_mode == "pvc"
-    assert settings.sandbox_volume_name == "agent-platform-backend-data"
+    assert settings.sandbox_volume_name == "robo-backend-data"
     assert settings.sandbox_volume_workspaces_subpath == "workspaces"
     assert settings.sandbox_host_workspace_root == ""
     assert settings.sandbox_timeout_seconds == 1800
@@ -41,7 +41,7 @@ def test_sandbox_defaults(tmp_path):
     assert settings.sandbox_lease_wait_seconds == 300
     assert settings.sandbox_gateway_port == 5600
     assert settings.sandbox_request_timeout_seconds == 600
-    assert settings.sandbox_cache_volume_name == "agent-platform-sandbox-cache"
+    assert settings.sandbox_cache_volume_name == "robo-sandbox-cache"
     assert settings.sandbox_cache_subpath == "users"
     assert settings.sandbox_cache_mount_path == "/root/.cache"
     assert settings.sandbox_cache_dir == "./data/sandbox-cache"

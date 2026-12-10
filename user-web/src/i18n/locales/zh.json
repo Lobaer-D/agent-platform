@@ -89,7 +89,7 @@
 		"information": "信息",
 		"knowledge": "知识库",
 		"voiceProfile": "语音配置",
-		"loading": "加载中...",
+		"loading": "正在萝卜…",
 		"shownCount": "已显示 {{count}} 个",
 		"selectedCount": "已选中 {{selected}} 个，共 {{total}} 个",
 		"model": "模型",
@@ -127,8 +127,53 @@
 		"tts": "TTS",
 		"embedding": "向量"
 	},
+	"brand": {
+		"name": "RoBo",
+		"tagline": "有想法？萝卜一下。",
+		"taglineEn": "Just RoBo it",
+		"loading": "正在萝卜…",
+		"empty": "还没想法？先萝卜一个。",
+		"done": "萝卜好了。",
+		"error": "这个萝卜卡住了，再一下？",
+		"onboarding": "萝卜一下，剩下的交给它。"
+	},
+	"login": {
+		"title": "登录 RoBo",
+		"subtitle": "有想法？萝卜一下。",
+		"username": "用户名",
+		"usernamePlaceholder": "请输入用户名",
+		"password": "密码",
+		"submit": "登录",
+		"submitting": "登录中…",
+		"failed": "登录失败",
+		"backHome": "返回首页"
+	},
+	"welcome": {
+		"nav": {
+			"features": "功能",
+			"login": "登录"
+		},
+		"badge": "AI 智能体平台 · 已上线",
+		"titleLead": "有想法？",
+		"titleAccent": "萝卜一下。",
+		"subtitle": "一句话的事，剩下的交给它。",
+		"ctaPrimary": "开始萝卜",
+		"ctaSecondary": "看看怎么用",
+		"feature1": {
+			"title": "一句话下达",
+			"body": "把目标说清楚就行，不用拆步骤、不用写提示词。"
+		},
+		"feature2": {
+			"title": "自动拆解执行",
+			"body": "RoBo 会自己规划、调用工具、检查结果，再把活干完。"
+		},
+		"feature3": {
+			"title": "结果直接交付",
+			"body": "文件、代码、报告落在工作区，随时查看和继续。"
+		}
+	},
 	"error": {
-		"description": "页面遇到意外错误。你可以重试或返回首页。",
+		"description": "这个萝卜卡住了，再一下？",
 		"retry": "重试",
 		"home": "返回首页"
 	},
@@ -349,7 +394,7 @@
 			"description": "该工具需要由宿主应用提供的集成完成。"
 		},
 		"newSession": "新会话",
-		"greeting": "我们从哪儿开始？",
+		"greeting": "还没想法？先萝卜一个。",
 		"messages": "对话消息",
 		"scrollToEnd": "回到最新消息",
 		"maxItersExceeded": {
@@ -856,7 +901,7 @@
 		"checking": "连接中...",
 		"errorUnreachable": "无法连接到该服务器。请检查地址是否正确、服务是否已启动，以及是否允许跨域请求。",
 		"errorTimeout": "服务器已建立连接，但在超时时间内没有响应。可能负载过高或启动卡住了。",
-		"errorNotAgentScope": "地址可以访问，但它不是 AgentScope 服务。请检查地址，或升级尚未提供健康检查接口的旧版本后端。",
+		"errorNotAgentScope": "地址可以访问，但它不是 RoBo 后端服务。请检查地址，或升级尚未提供健康检查接口的旧版本后端。",
 		"errorUnauthorized": "服务器拒绝了该用户名，请填写有效的用户名。",
 		"errorNotReady": "服务器可以连接，但尚未就绪。以下子系统启动失败：",
 		"hint": "此应用仅提供前端服务，所有数据均来自填写的服务器地址，用户名仅用于服务端鉴权。"
@@ -870,7 +915,7 @@
 		"step": "第 {{current}} / {{total}} 步",
 		"createAgent": {
 			"title": "创建智能体",
-			"content": "先创建一个智能体 —— 与你对话的智能体。"
+			"content": "先创建一个智能体 —— 和你对话的就是 RoBo。"
 		},
 		"createSession": {
 			"title": "创建会话",
@@ -886,7 +931,7 @@
 		},
 		"chatInput": {
 			"title": "开始对话",
-			"content": "输入消息回车发送，回形针可附加文件。"
+			"content": "萝卜一下，剩下的交给它。输入消息回车发送，回形针可附加文件。"
 		}
 	},
 	"task-panel": {

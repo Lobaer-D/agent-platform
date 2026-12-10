@@ -267,7 +267,7 @@ python3 -c "import tomllib; tomllib.load(open('config.toml','rb')); print('toml 
 | --- | --- | --- |
 | `opensandbox/server:release-1.3.0` | 阿里云 registry | 否，直接 pull |
 | `opensandbox/execd:v1.1.0` | 阿里云 registry | 否，server 自动拉，建议预拉 |
-| `agent-platform-sandbox:latest` | `docker/sandbox.Dockerfile` | **是，必须在沙箱服务器构建** |
+| `robo-sandbox:latest` | `docker/sandbox.Dockerfile` | **是，必须在沙箱服务器构建** |
 
 ### 3.1 拉取 server 和 execd
 
@@ -337,7 +337,7 @@ scp docker/sandbox.Dockerfile asd@<SANDBOX_HOST_IP>:/home/asd/agent-platform-san
 
 ```bash
 cd /home/asd/agent-platform-sandbox
-docker build -f sandbox.Dockerfile -t agent-platform-sandbox:latest .
+docker build -f sandbox.Dockerfile -t robo-sandbox:latest .
 ```
 
 构建约 5–15 分钟，最终镜像约 1.6GB。
@@ -346,7 +346,7 @@ docker build -f sandbox.Dockerfile -t agent-platform-sandbox:latest .
 
 ```bash
 # 版本与中文字体
-docker run --rm agent-platform-sandbox:latest python -c "
+docker run --rm robo-sandbox:latest python -c "
 import matplotlib, numpy, pandas, scipy, sklearn, geopandas, pykrige
 import matplotlib.font_manager as fm
 print(matplotlib.__version__, numpy.__version__, pandas.__version__)
@@ -354,7 +354,7 @@ print(sorted({f.name for f in fm.fontManager.ttflist if 'CJK' in f.name})[:5])
 "
 
 # 中文渲染
-docker run --rm agent-platform-sandbox:latest python -c "
+docker run --rm robo-sandbox:latest python -c "
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 fig, ax = plt.subplots(); ax.set_title('中文测试：温度分布'); fig.savefig('/tmp/zh.png')
@@ -362,7 +362,7 @@ print('ok')
 "
 
 # 系统字体
-docker run --rm agent-platform-sandbox:latest fc-list :lang=zh family | sort -u | head
+docker run --rm robo-sandbox:latest fc-list :lang=zh family | sort -u | head
 ```
 
 #### 3.2.4 升级 agentscope 时
@@ -374,7 +374,7 @@ grep -A2 'name = "agentscope"' backend/uv.lock | head -3
 # 用相同版本重建
 docker build \
   --build-arg AGENTSCOPE_VERSION=<版本> \
-  -f sandbox.Dockerfile -t agent-platform-sandbox:latest .
+  -f sandbox.Dockerfile -t robo-sandbox:latest .
 ```
 
 同时同步修改 `docker/sandbox.Dockerfile` 里的 `ARG AGENTSCOPE_VERSION`。
@@ -385,7 +385,7 @@ docker build \
 
 ```bash
 # 构建机
-docker save agent-platform-sandbox:latest | gzip > sandbox-image.tar.gz
+docker save robo-sandbox:latest | gzip > sandbox-image.tar.gz
 scp sandbox-image.tar.gz asd@<SANDBOX_HOST_IP>:/home/asd/
 
 # 沙箱服务器
@@ -457,7 +457,7 @@ async def main():
         api_key=KEY,
         request_timeout=datetime.timedelta(seconds=180),
     )
-    # 用独立探针卷，避免污染真实的 agent-platform-backend-data
+    # 用独立探针卷，避免污染真实的 robo-backend-data
     vol = Volume(
         name="ws",
         mount_path="/workspace",
@@ -465,7 +465,7 @@ async def main():
         pvc=PVC(claim_name="agent-platform-sandbox-probe"),
     )
     sb = await Sandbox.create(
-        image="agent-platform-sandbox:latest",
+        image="robo-sandbox:latest",
         connection_config=cfg,
         volumes=[vol],
         timeout=datetime.timedelta(minutes=10),
@@ -514,16 +514,16 @@ SANDBOX_BACKEND=opensandbox
 SANDBOX_DOMAIN=<SANDBOX_HOST_IP>:8090
 SANDBOX_PROTOCOL=http
 SANDBOX_API_KEY=<与 config.toml 一致>
-SANDBOX_IMAGE=agent-platform-sandbox:latest
+SANDBOX_IMAGE=robo-sandbox:latest
 
 # 文件面板/技能/工具全部走沙箱网关
 SANDBOX_RUNTIME_MODE=full
 
 # 工作区/缓存使用远程 Docker 命名卷
 SANDBOX_MOUNT_MODE=pvc
-SANDBOX_VOLUME_NAME=agent-platform-backend-data
+SANDBOX_VOLUME_NAME=robo-backend-data
 SANDBOX_VOLUME_WORKSPACES_SUBPATH=workspaces
-SANDBOX_CACHE_VOLUME_NAME=agent-platform-sandbox-cache
+SANDBOX_CACHE_VOLUME_NAME=robo-sandbox-cache
 ```
 
 ```bash
@@ -538,7 +538,7 @@ SANDBOX_BACKEND=opensandbox
 SANDBOX_DOMAIN=<SANDBOX_HOST_IP>:8090
 SANDBOX_PROTOCOL=http
 SANDBOX_API_KEY=<与 config.toml 一致>
-SANDBOX_IMAGE=agent-platform-sandbox:latest
+SANDBOX_IMAGE=robo-sandbox:latest
 
 SANDBOX_RUNTIME_MODE=hybrid
 SANDBOX_MOUNT_MODE=host
@@ -573,14 +573,14 @@ NFS 服务端、server 的 `allowed_host_paths`、数据迁移和验收见
 
 | 变量 | 默认/示例 | 说明 |
 | --- | --- | --- |
-| `SANDBOX_IMAGE` | `agent-platform-sandbox:latest` | 必须在 server 所在 Docker 中存在 |
+| `SANDBOX_IMAGE` | `robo-sandbox:latest` | 必须在 server 所在 Docker 中存在 |
 | `SANDBOX_IMAGE_DIGEST` | 空 / 镜像 ID | 镜像内容变化时更新，配合 rollout |
 | `SANDBOX_IMAGE_ROLLOUT` | `new_session` | `manual` 不自动重建；`new_session` 新会话绑定旧沙箱时重建；`next_turn` 下一轮重建 |
 
 取镜像 ID：
 
 ```bash
-docker inspect -f '{{.Id}}' agent-platform-sandbox:latest   # 在沙箱服务器执行
+docker inspect -f '{{.Id}}' robo-sandbox:latest   # 在沙箱服务器执行
 ```
 
 #### 挂载与工作区
@@ -588,11 +588,11 @@ docker inspect -f '{{.Id}}' agent-platform-sandbox:latest   # 在沙箱服务器
 | 变量 | `full` + pvc | `hybrid` + NFS | 说明 |
 | --- | --- | --- | --- |
 | `SANDBOX_MOUNT_MODE` | `pvc` | `host` | `host` 需要 server 配置 `[storage] allowed_host_paths` |
-| `SANDBOX_VOLUME_NAME` | `agent-platform-backend-data` | 忽略 | 必须符合 DNS-1123（小写/数字/连字符，不能有下划线） |
+| `SANDBOX_VOLUME_NAME` | `robo-backend-data` | 忽略 | 必须符合 DNS-1123（小写/数字/连字符，不能有下划线） |
 | `SANDBOX_VOLUME_WORKSPACES_SUBPATH` | `workspaces` | 忽略 | 必须与 backend 的 `WORKSPACE_DIR` 相对 `DATA_DIR` 一致 |
 | `SANDBOX_HOST_WORKSPACE_ROOT` | 空 | `/home/asd/agent-platform-data/workspaces` | 沙箱服务器上的宿主机路径，不是 backend 的 `/app/data/...` |
 | `SANDBOX_HOST_CACHE_ROOT` | 空 | `/home/asd/agent-platform-data/sandbox-cache/users` | 代码会再拼 `/<user_id>` |
-| `SANDBOX_CACHE_VOLUME_NAME` | `agent-platform-sandbox-cache` | 忽略 | npm/pip/uv 共享缓存卷，DNS-1123 |
+| `SANDBOX_CACHE_VOLUME_NAME` | `robo-sandbox-cache` | 忽略 | npm/pip/uv 共享缓存卷，DNS-1123 |
 | `SANDBOX_CACHE_SUBPATH` | `users` | 忽略 | 缓存卷内按用户隔离的子目录前缀 |
 | `SANDBOX_CACHE_MOUNT_PATH` | `/root/.cache` | `/root/.cache` | 沙箱内缓存挂载点 |
 | `SANDBOX_CACHE_DIR` | `/app/sandbox-cache` | `/app/sandbox-cache` | compose 中 backend 看到缓存卷的路径 |
@@ -664,13 +664,13 @@ docker inspect -f '{{.Id}}' agent-platform-sandbox:latest   # 在沙箱服务器
 
 ## 6. 第五步：迁移已有工作区（可选）
 
-如果之前用本地沙箱，用户文件在本机命名卷 `agent-platform-backend-data` 里；
+如果之前用本地沙箱，用户文件在本机命名卷 `robo-backend-data` 里；
 切换到远程 NFS 后，导出目录默认是空的。迁移步骤：
 
 ```bash
 # 本机（backend 所在仓库根目录）
 docker run --rm \
-  -v agent-platform-backend-data:/data \
+  -v robo-backend-data:/data \
   -v "$PWD/.tmp:/backup" \
   alpine tar czf /backup/workspaces.tgz -C /data workspaces
 
@@ -686,12 +686,12 @@ docker run --rm \
                  && du -sh /to'
 ```
 
-如果远程已经有 Docker 卷 `agent-platform-backend-data`（例如之前用 full+pvc），
+如果远程已经有 Docker 卷 `robo-backend-data`（例如之前用 full+pvc），
 也可以直接复制到 NFS 目录：
 
 ```bash
 docker run --rm \
-  -v agent-platform-backend-data:/from \
+  -v robo-backend-data:/from \
   -v /home/asd/agent-platform-data/workspaces:/to \
   alpine sh -c 'cp -a /from/workspaces/. /to/'
 ```
@@ -699,7 +699,7 @@ docker run --rm \
 说明：
 
 - 只迁移 `workspaces/` 即可；`preset-skills/`、`market-skills/` 留在本机 backend 数据卷；
-- 缓存卷 `agent-platform-sandbox-cache` 可以不迁移，缺失时会重新下载；
+- 缓存卷 `robo-sandbox-cache` 可以不迁移，缺失时会重新下载；
 - 迁移前最好暂停 backend 并 kill 所有沙箱，避免写入竞争；
 - 旧的本机卷/远程卷**保留**，确认远程一切正常后再决定是否删除。
 
@@ -813,10 +813,10 @@ docker ps --filter name=sandbox- --format \
 ```bash
 # 沙箱服务器
 cd /home/asd/agent-platform-sandbox
-docker build -f sandbox.Dockerfile -t agent-platform-sandbox:latest .
+docker build -f sandbox.Dockerfile -t robo-sandbox:latest .
 
 # 取新镜像 ID
-docker inspect -f '{{.Id}}' agent-platform-sandbox:latest
+docker inspect -f '{{.Id}}' robo-sandbox:latest
 ```
 
 在 backend `.env` 更新 `SANDBOX_IMAGE_DIGEST`（或设置 `SANDBOX_IMAGE_ROLLOUT=next_turn`），
@@ -872,7 +872,7 @@ docker compose ps
 docker compose logs -f --tail=100
 docker ps --filter name=sandbox- --format '{{.Names}}\t{{.Status}}'
 docker volume ls | grep -E 'agent-platform|opensandbox'
-du -sh /home/asd/software/docker/volumes/agent-platform-backend-data 2>/dev/null
+du -sh /home/asd/software/docker/volumes/robo-backend-data 2>/dev/null
 
 # 本机
 docker compose logs -f backend
@@ -899,7 +899,7 @@ docker compose up -d --no-build backend
 docker compose --profile sandbox up -d --no-build
 ```
 
-本机 `agent-platform-backend-data` 卷中的数据没有被删除，可以直接回滚。
+本机 `robo-backend-data` 卷中的数据没有被删除，可以直接回滚。
 
 ---
 
@@ -912,7 +912,7 @@ docker compose --profile sandbox up -d --no-build
 | `Connection refused` | 8090 未监听/防火墙/绑定错 | `ss -ltnp \| grep 8090`，确认 compose 绑定 `<SANDBOX_HOST_IP>:8090` |
 | `SandboxReadyTimeoutException` | 沙箱端点不可达 | 检查 `host_ip`、`publish_host`、`eip` 是否为服务器内网 IP；检查 40000-60000 防火墙 |
 | `image not found` | 镜像没在 server 所在 Docker | 在沙箱服务器 `docker build` 或 `docker load` |
-| `422 claimName ... pattern` | 卷名含下划线/大写 | 用 `agent-platform-backend-data` |
+| `422 claimName ... pattern` | 卷名含下划线/大写 | 用 `robo-backend-data` |
 | `subpath ... no such file` | 卷子目录不存在 | 新版本 server 会自动创建；旧版本先手工 `mkdir` |
 | 沙箱能建但命令超时 | execd 端口被拦 | 放行 40000-60000，或缩小 `port_range` 并对齐防火墙 |
 | 文件面板为空 | `hybrid` 但没共享目录，或没带 NFS override | 改 `full`，或按 [volume-sharing](sandbox-volume-sharing.md) 配 NFS 并带 `-f docker-compose.nfs.yml` |
@@ -962,7 +962,7 @@ mkdir -p ~/agent-platform-sandbox && cd ~/agent-platform-sandbox
 # 3) sandbox.Dockerfile
 docker pull sandbox-registry.cn-zhangjiakou.cr.aliyuncs.com/opensandbox/server:release-1.3.0
 docker pull sandbox-registry.cn-zhangjiakou.cr.aliyuncs.com/opensandbox/execd:v1.1.0
-docker build -f sandbox.Dockerfile -t agent-platform-sandbox:latest .
+docker build -f sandbox.Dockerfile -t robo-sandbox:latest .
 docker compose up -d
 
 # 本机：形态一 full + pvc
@@ -971,10 +971,10 @@ docker compose up -d
 #   SANDBOX_DOMAIN=<IP>:8090
 #   SANDBOX_PROTOCOL=http
 #   SANDBOX_API_KEY=<同上>
-#   SANDBOX_IMAGE=agent-platform-sandbox:latest
+#   SANDBOX_IMAGE=robo-sandbox:latest
 #   SANDBOX_RUNTIME_MODE=full
 #   SANDBOX_MOUNT_MODE=pvc
-#   SANDBOX_VOLUME_NAME=agent-platform-backend-data
+#   SANDBOX_VOLUME_NAME=robo-backend-data
 #   SANDBOX_VOLUME_WORKSPACES_SUBPATH=workspaces
 docker compose up -d --no-build backend
 curl -sS http://localhost:8000/health

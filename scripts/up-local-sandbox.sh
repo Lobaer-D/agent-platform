@@ -3,7 +3,7 @@
 #
 # 适用场景：
 #   - backend、opensandbox-server、沙箱容器都在本机同一个 Docker daemon 上；
-#   - 工作区使用本机命名卷 agent-platform-backend-data，不涉及 NFS；
+#   - 工作区使用本机命名卷 robo-backend-data，不涉及 NFS；
 #   - 不启用 Langfuse（不传 --profile langfuse）。
 #
 # 前置：
@@ -11,7 +11,7 @@
 #     SANDBOX_BACKEND=opensandbox
 #     SANDBOX_DOMAIN=opensandbox-server:8090
 #     SANDBOX_MOUNT_MODE=pvc
-#     SANDBOX_VOLUME_NAME=agent-platform-backend-data
+#     SANDBOX_VOLUME_NAME=robo-backend-data
 #     SANDBOX_RUNTIME_MODE=full        # 或 hybrid（同机 pvc 也支持）
 #
 # 用法：
@@ -52,11 +52,11 @@ if [[ "${SANDBOX_MOUNT_VALUE:-pvc}" != "pvc" ]]; then
 fi
 
 # 本地沙箱镜像必须存在；不存在就按仓库 Dockerfile 构建。
-if ! docker image inspect agent-platform-sandbox:latest >/dev/null 2>&1; then
-    echo "[up-local-sandbox] 未找到 agent-platform-sandbox:latest，开始构建（约 5–15 分钟）..."
-    docker build -f docker/sandbox.Dockerfile -t agent-platform-sandbox:latest .
+if ! docker image inspect robo-sandbox:latest >/dev/null 2>&1; then
+    echo "[up-local-sandbox] 未找到 robo-sandbox:latest，开始构建（约 5–15 分钟）..."
+    docker build -f docker/sandbox.Dockerfile -t robo-sandbox:latest .
 else
-    echo "[up-local-sandbox] 已存在 agent-platform-sandbox:latest，跳过沙箱镜像构建。"
+    echo "[up-local-sandbox] 已存在 robo-sandbox:latest，跳过沙箱镜像构建。"
 fi
 
 BUILD_FLAG="--build"

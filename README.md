@@ -1,9 +1,51 @@
-# 智能体平台
+<div align="center">
 
-基于 AgentScope 2.0 的企业内部智能体平台骨架。
+<img src="docs/assets/brand/robo-wordmark-transparent.svg" alt="RoBo" height="76" />
+
+### 有想法？萝卜一下。
+
+一句话的事，剩下的交给它。
+
+<sub>**Just RoBo it.**</sub>
+
+<img src="docs/assets/brand/robo-hero.png" alt="RoBo 官网首屏" width="100%" />
+
+</div>
+
+---
+
+# RoBo
+
+RoBo 是基于 AgentScope 2.0 的企业内部智能体平台骨架。
 
 从零部署、管理端配置、用户指南与运维排障，见
 [docs/使用说明.md](docs/使用说明.md)。
+
+## 品牌
+
+| 项 | 内容 |
+| --- | --- |
+| 项目 / 智能体名称 | **RoBo** |
+| 中文 slogan | 有想法？萝卜一下。 |
+| 英文 slogan | Just RoBo it |
+| 品牌色 | 珊瑚红 `#FF5C46`（深色界面用 `#FF6A56`） |
+| 图标 | 萝卜造型的 R 字标，见 `docs/assets/brand/` |
+
+品牌文案（用户端已接入）：
+
+| 场景 | 文案 |
+| --- | --- |
+| 加载中 | 正在萝卜… |
+| 空状态 | 还没想法？先萝卜一个。 |
+| 任务完成 | 萝卜好了。 |
+| 报错 | 这个萝卜卡住了，再一下？ |
+| 首次引导 | 萝卜一下，剩下的交给它。 |
+
+素材位置：
+
+- `docs/assets/brand/`：README 与文档用图（字标、图标、首屏效果图）
+- `user-web/public/brand/`：用户端图标与字标（SVG + 多尺寸 PNG）
+- `admin-web/public/brand/`：管理端图标与字标
 
 ## 组成
 
@@ -105,13 +147,13 @@ docker compose logs -f backend     # 查看后端日志
 
 #### 升级提示（2026-12-07）
 
-`backend_data` 卷现在显式命名为 `agent-platform-backend-data`（OpenSandbox PVC 要求 DNS-1123 卷名，不允许下划线）。从旧版本升级时，先停后端并把旧卷数据复制到新卷，否则会挂载一个空卷：
+`backend_data` 卷现在显式命名为 `robo-backend-data`（OpenSandbox PVC 要求 DNS-1123 卷名，不允许下划线）。从旧版本升级时，先停后端并把旧卷数据复制到新卷，否则会挂载一个空卷：
 
 ```bash
 docker compose stop backend
-docker volume create agent-platform-backend-data
+docker volume create robo-backend-data
 docker run --rm -v agent-platform_backend_data:/from \
-  -v agent-platform-backend-data:/to \
+  -v robo-backend-data:/to \
   alpine sh -c 'cp -a /from/. /to/'
 docker compose up -d
 ```
@@ -124,11 +166,11 @@ docker compose up -d
 
 ```bash
 # 1) 构建带国内镜像源的沙箱镜像（apt/pip/npm/uv）
-docker build -f docker/sandbox.Dockerfile -t agent-platform-sandbox:latest .
+docker build -f docker/sandbox.Dockerfile -t robo-sandbox:latest .
 
 # 2) 在根目录 .env 中启用
 # SANDBOX_BACKEND=opensandbox
-# SANDBOX_IMAGE=agent-platform-sandbox:latest
+# SANDBOX_IMAGE=robo-sandbox:latest
 
 # 3) 启动（含 OpenSandbox server）
 docker compose --profile sandbox up -d --no-build

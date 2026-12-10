@@ -89,7 +89,7 @@
 		"information": "Information",
 		"knowledge": "Knowledge Bases",
 		"voiceProfile": "Voice Profiles",
-		"loading": "Loading...",
+		"loading": "RoBoing…",
 		"shownCount": "{{count}} shown",
 		"selectedCount": "{{selected}} of {{total}} selected",
 		"model": "Model",
@@ -127,8 +127,53 @@
 		"tts": "TTS",
 		"embedding": "Embedding"
 	},
+	"brand": {
+		"name": "RoBo",
+		"tagline": "Got an idea? Just RoBo it.",
+		"taglineEn": "Just RoBo it",
+		"loading": "RoBoing…",
+		"empty": "No ideas yet? Just RoBo one.",
+		"done": "RoBo's done.",
+		"error": "This RoBo got stuck — give it another go?",
+		"onboarding": "Just RoBo it. It handles the rest."
+	},
+	"login": {
+		"title": "Sign in to RoBo",
+		"subtitle": "Got an idea? Just RoBo it.",
+		"username": "Username",
+		"usernamePlaceholder": "Enter your username",
+		"password": "Password",
+		"submit": "Sign in",
+		"submitting": "Signing in…",
+		"failed": "Sign-in failed",
+		"backHome": "Back to home"
+	},
+	"welcome": {
+		"nav": {
+			"features": "Features",
+			"login": "Sign in"
+		},
+		"badge": "AI Agent Platform · Live",
+		"titleLead": "Got an idea?",
+		"titleAccent": "Just RoBo it.",
+		"subtitle": "One sentence. It handles the rest.",
+		"ctaPrimary": "Start RoBoing",
+		"ctaSecondary": "See how it works",
+		"feature1": {
+			"title": "Say it in one line",
+			"body": "State the goal. No step lists, no prompt engineering."
+		},
+		"feature2": {
+			"title": "Plans and executes",
+			"body": "RoBo plans, calls tools and checks results until the job is done."
+		},
+		"feature3": {
+			"title": "Delivers the output",
+			"body": "Files, code and reports land in the workspace, ready to review."
+		}
+	},
 	"error": {
-		"description": "The page hit an unexpected error. You can retry or go back home.",
+		"description": "This RoBo got stuck — give it another go?",
 		"retry": "Retry",
 		"home": "Back to home"
 	},
@@ -349,7 +394,7 @@
 			"description": "This tool must be completed by an integration provided by the host application."
 		},
 		"newSession": "New Session",
-		"greeting": "Where should we start?",
+		"greeting": "No ideas yet? Just RoBo one.",
 		"messages": "Conversation messages",
 		"scrollToEnd": "Scroll to latest message",
 		"maxItersExceeded": {
@@ -856,7 +901,7 @@
 		"checking": "Connecting...",
 		"errorUnreachable": "Cannot reach this server. Check the address, make sure the service is running, and that it allows cross-origin requests.",
 		"errorTimeout": "The server accepted the connection but did not respond in time. It may be overloaded or stuck starting up.",
-		"errorNotAgentScope": "Reached the address, but it is not an AgentScope service — check the URL, or upgrade a backend too old to expose a health endpoint.",
+		"errorNotAgentScope": "Reached the address, but it is not a RoBo backend — check the URL, or upgrade a backend too old to expose a health endpoint.",
 		"errorUnauthorized": "The server rejected this username. Enter a valid one.",
 		"errorNotReady": "The server is reachable but not ready. These subsystems failed to start:",
 		"hint": "This is a frontend-only application, and all data are served from the Server URL above. The username is used solely for server-side authentication."
@@ -870,7 +915,7 @@
 		"step": "Step {{current}} / {{total}}",
 		"createAgent": {
 			"title": "Create an agent",
-			"content": "Start by creating an agent — your chat partner."
+			"content": "Start by creating an agent — that's RoBo, your chat partner."
 		},
 		"createSession": {
 			"title": "Create a session",
@@ -886,7 +931,7 @@
 		},
 		"chatInput": {
 			"title": "Start chatting",
-			"content": "Type a message and press Enter. Paperclip attaches files."
+			"content": "Just RoBo it — it handles the rest. Type a message and press Enter; the paperclip attaches files."
 		}
 	},
 	"task-panel": {

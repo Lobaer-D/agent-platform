@@ -34,7 +34,7 @@ end
 return 0
 """
 
-_KEY_PREFIX = "agent-platform:sandbox-lease:"
+_KEY_PREFIX = "robo:sandbox-lease:"
 
 
 class SandboxLease:

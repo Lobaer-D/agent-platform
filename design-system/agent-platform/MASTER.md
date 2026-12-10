@@ -39,8 +39,10 @@
 | `--foreground` | `#18191C` | 主文字、主按钮 |
 | `--muted-foreground` | `#6B6F76` | 次要文字、时间戳 |
 | `--border` | `#E5E7EB` | 分隔线、输入框描边 |
-| `--accent` | `rgba(170, 59, 255, 0.10)` | 选中态、强调底色 |
-| `--accent-border` | `rgba(170, 59, 255, 0.50)` | 强调描边、聚焦辅助 |
+| `--brand` | `#FF5C46` | RoBo 品牌强调色：logo、主按钮、选中态 |
+| `--brand-text` | `#CC3A24` | 珊瑚红文字/链接（白底 AA 5.0:1） |
+| `--accent` | `rgba(255, 92, 70, 0.10)` | 选中态、强调底色 |
+| `--accent-border` | `rgba(255, 92, 70, 0.45)` | 强调描边、聚焦辅助 |
 | `--ring` | `rgba(24, 25, 28, 0.22)` | 键盘焦点环 |
 | `--destructive` | `#DC2626` | 删除、危险操作 |
 
@@ -63,9 +65,14 @@
 | `#B91C1C` / `#F4F5F6` | 5.93:1 | 通过 |
 | `#15803D` / `#F4F5F6` | 4.59:1 | 通过 |
 | `#B45309` / `#F4F5F6` | 4.60:1 | 通过 |
-| `#AA3BFF` / `#FFFFFF` | **4.39:1** | ❌ 不可用于小号正文；仅用于描边、图标、大字号 |
+| `#FF5C46` / `#FFFFFF` | **3.06:1** | ❌ 不可用于小号正文；用于填充、图标、大字号 |
+| `#1A0C09` / `#FF5C46` | 6.24:1 | 通过（珊瑚红按钮上的深色文字） |
+| `#CC3A24` / `#FFFFFF` | 5.00:1 | 通过（珊瑚红链接/正文） |
+| `#FF5C46` / `#0A0A0B` | 6.48:1 | 通过（深色落地页） |
 
-> 紫色是品牌强调色，不是正文色。强调文字用 `#18191C` + 紫色下划线/左侧竖条表达。
+> 珊瑚红 `#FF5C46` 是品牌强调色，不是正文色。小号强调文字用 `#CC3A24`；
+> 珊瑚红按钮上使用深色文字 `#1A0C09`，不要用白色。强调文字也可用
+> `#18191C` + 珊瑚红下划线/左侧竖条表达。
 
 ### 2.4 管理端主题映射（antd ConfigProvider）
 
@@ -74,8 +81,10 @@
   locale={zhCN}
   theme={{
     token: {
-      colorPrimary: '#18191C',
-      colorInfo: '#18191C',
+      colorPrimary: '#FF5C46',
+      colorInfo: '#FF5C46',
+      colorLink: '#CC3A24',
+      colorTextLightSolid: '#1A0C09',
       colorText: '#18191C',
       colorTextSecondary: '#6B6F76',
       colorBorder: '#E5E7EB',
@@ -89,13 +98,18 @@
     components: {
       Layout: { siderBg: '#18191C', headerBg: '#FFFFFF' },
       Table: { headerBg: '#FAFAFA', rowHoverBg: '#F7F8F9' },
-      Menu: { darkItemSelectedBg: 'rgba(170, 59, 255, 0.18)' },
+      Menu: {
+        darkItemColor: 'rgba(255, 255, 255, 0.85)',
+        darkItemSelectedColor: '#1A0C09',
+        darkItemSelectedBg: '#FF5C46',
+      },
     },
   }}
 />
 ```
 
-> 现状：`admin-web` 仍使用 antd 默认蓝 `#1677ff`，与用户端的中性黑主色不一致。上表为对齐方案。
+> 现状：`admin-web` 已按上表接入珊瑚红主色（`admin-web/src/main.tsx`），
+> 与用户端的品牌强调色一致；中性文字色仍为 `#18191C`。
 
 ---
 
@@ -166,9 +180,10 @@
 
 | 维度 | user-web | admin-web |
 |---|---|---|
-| 主色 | `#18191C` | `#18191C`（待从 antd 默认蓝迁移） |
+| 主色 | `#18191C` | `#18191C` |
 | 页面底色 | `#F4F5F6` | `#F4F5F6` |
-| 强调色 | 紫色 10% 底 / 50% 边 | 菜单选中、链接强调同源 |
+| 品牌强调色 | 珊瑚红 `#FF5C46`，10% 底 / 45% 边 | `colorPrimary: #FF5C46`，菜单选中同源 |
+| 文字链接 | `#CC3A24`（AA） | `colorLink: #CC3A24` |
 | 字体 | Geist | Geist（待接入） |
 | 图标 | Lucide（`stroke-width: 1.7`） | Ant Design Icons |
 | 圆角 | 16 / 10 | 10 |

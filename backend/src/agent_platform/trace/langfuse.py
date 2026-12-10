@@ -65,7 +65,7 @@ def setup_langfuse(settings: Settings) -> LangfuseRuntime | None:
         return None
     try:
         resource = Resource.create({
-            "service.name": "agent-platform",
+            "service.name": "robo",
             "deployment.environment": settings.langfuse_environment,
         })
         provider = TracerProvider(resource=resource)
@@ -93,7 +93,7 @@ class PlatformTracingMiddleware(MiddlewareBase):
         self._session_id = session_id
 
     async def on_reply(self, agent, input_kwargs, next_handler):
-        tracer = trace.get_tracer("agent-platform")
+        tracer = trace.get_tracer("robo")
         span = tracer.start_span(
             "agent.reply",
             attributes={

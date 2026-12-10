@@ -42,7 +42,7 @@ curl -sS http://192.168.1.85:8090/health
 # 3) 构建沙箱镜像（仓库根目录的 Dockerfile）
 cd /path/to/repo
 scp docker/sandbox.Dockerfile asd@192.168.1.85:~/agent-platform-sandbox/
-ssh asd@192.168.1.85 'cd ~/agent-platform-sandbox && docker build -f sandbox.Dockerfile -t agent-platform-sandbox:latest .'
+ssh asd@192.168.1.85 'cd ~/agent-platform-sandbox && docker build -f sandbox.Dockerfile -t robo-sandbox:latest .'
 
 # 4) 在服务器上建 NFS 导出（需要 root）
 scp setup-nfs.sh asd@192.168.1.85:/tmp/

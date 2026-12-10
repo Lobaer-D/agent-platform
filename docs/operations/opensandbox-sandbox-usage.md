@@ -11,10 +11,10 @@
 | 项目 | 值 |
 | --- | --- |
 | 沙箱后端 | `SANDBOX_BACKEND=opensandbox` |
-| 沙箱镜像 | `agent-platform-sandbox:latest`（内置国内镜像源） |
+| 沙箱镜像 | `robo-sandbox:latest`（内置国内镜像源） |
 | OpenSandbox server | `opensandbox-server:8090`（compose 网络） |
 | 宿主机端口 | `127.0.0.1:8090`（仅本机可访问） |
-| 工作区卷 | `agent-platform-backend-data` |
+| 工作区卷 | `robo-backend-data` |
 | 挂载模式 | `pvc` |
 
 backend、admin-web、user-web、postgres、redis、opensandbox-server 均已在运行。
@@ -28,7 +28,7 @@ backend、admin-web、user-web、postgres、redis、opensandbox-server 均已在
 backend 容器 ── HTTP ──► opensandbox-server 容器 ── docker.sock ──► 沙箱容器
   │                         (127.0.0.1:8090)                         │
   │                                                                  │
-  └──────────── agent-platform-backend-data 命名卷 ─────────────────┘
+  └──────────── robo-backend-data 命名卷 ─────────────────┘
                 sandbox 内 /workspace = workspaces/<user_id>
 ```
 
@@ -56,7 +56,7 @@ backend 容器 ── HTTP ──► opensandbox-server 容器 ── docker.soc
 - `SANDBOX_ISOLATION=per_user`（默认）时，同一用户的临时会话共用 `_shared` 工作区与沙箱：会话私有文件仍在 `sessions/<session_id>/`，删除单个会话只清理该子目录，不会 kill 共享沙箱。显式创建的空间仍是独立工作区/沙箱。共享模式下没有会话级 OS 隔离，只适合“个人助理”场景。该设置只影响新会话；已有会话保留创建时的 `workspace_id`。
 - `SANDBOX_PREWARM_ENABLED=true` 且为 `per_user` 模式时，创建会话后在后台 `get_workspace` + `ensure_initialized()` 预热该用户的 `_shared` 沙箱，首轮聊天通常只需等待剩余创建/恢复时间。`per_session` 模式的 workspace_id 在会话创建后才确定，且卷子路径随用户变化，无法安全匿名预热，因此不启用。
 - `SANDBOX_MAX_RUNNING_PER_USER` / `SANDBOX_MAX_RUNNING_GLOBAL` 为 0 时不限制；超限时沙箱创建被拒绝，错误会作为工具调用错误返回给会话。`SANDBOX_CREATE_MAX_CONCURRENCY` 限制同时启动的容器数，超出的创建排队。多副本下计数为近似值。
-- 配置 `REDIS_URL` 后，`initialize()` 会持有 `agent-platform:sandbox-lease:<workspace_id>` 租约，避免两个副本同时创建同一 workspace 的沙箱；`SANDBOX_LEASE_TTL_SECONDS` 自动续租，`SANDBOX_LEASE_WAIT_SECONDS` 超时后降级为无租约创建。Redis 不可用不会阻断会话。
+- 配置 `REDIS_URL` 后，`initialize()` 会持有 `robo:sandbox-lease:<workspace_id>` 租约，避免两个副本同时创建同一 workspace 的沙箱；`SANDBOX_LEASE_TTL_SECONDS` 自动续租，`SANDBOX_LEASE_WAIT_SECONDS` 超时后降级为无租约创建。Redis 不可用不会阻断会话。
 
 ## 3. 启动与停止
 
@@ -72,7 +72,7 @@ docker compose --profile sandbox ps
 
 ```bash
 docker compose build backend
-docker build -f docker/sandbox.Dockerfile -t agent-platform-sandbox:latest .
+docker build -f docker/sandbox.Dockerfile -t robo-sandbox:latest .
 docker compose --profile sandbox up -d
 ```
 
@@ -116,11 +116,11 @@ docker compose --profile sandbox up -d --no-build backend
 | `SANDBOX_DOMAIN` | `opensandbox-server:8090` | OpenSandbox **server** 地址，不是沙箱容器地址 |
 | `SANDBOX_PROTOCOL` | `http` | 远程部署建议 `https` |
 | `SANDBOX_API_KEY` | 空 | 生产/远程必须设置；本地为空时依赖 `OPENSANDBOX_INSECURE_SERVER=YES` |
-| `SANDBOX_IMAGE` | `python:3.11-slim` | 沙箱基础镜像；推荐 `agent-platform-sandbox:latest` |
+| `SANDBOX_IMAGE` | `python:3.11-slim` | 沙箱基础镜像；推荐 `robo-sandbox:latest` |
 | `SANDBOX_IMAGE_DIGEST` | 空 | 镜像内容标识（可用 registry digest）；标签内容变化时更新 |
 | `SANDBOX_IMAGE_ROLLOUT` | `new_session` | 镜像变化后的重建策略：`manual` / `new_session` / `next_turn` |
 | `SANDBOX_MOUNT_MODE` | `pvc` | `pvc`：命名卷；`host`：宿主机目录（远程 hybrid 推荐，需 server 配置 `[storage] allowed_host_paths`） |
-| `SANDBOX_VOLUME_NAME` | `agent-platform-backend-data` | 必须符合 DNS-1123（小写字母/数字/连字符，不能有下划线） |
+| `SANDBOX_VOLUME_NAME` | `robo-backend-data` | 必须符合 DNS-1123（小写字母/数字/连字符，不能有下划线） |
 | `SANDBOX_VOLUME_WORKSPACES_SUBPATH` | `workspaces` | 卷内工作区子目录；必须与 `WORKSPACE_DIR` 相对 `DATA_DIR` 的位置一致 |
 | `SANDBOX_HOST_WORKSPACE_ROOT` | 空 | `host` 模式的宿主机根目录 |
 | `SANDBOX_TIMEOUT_SECONDS` | `1800` | 沙箱就绪/连接/恢复超时；不是沙箱寿命 |
@@ -142,7 +142,7 @@ docker compose --profile sandbox up -d --no-build backend
 | `SANDBOX_REAPER_DRY_RUN` | `false` | 只记录不删除，便于首次上线观察 |
 | `SANDBOX_GATEWAY_PORT` | `5600` | 沙箱内 MCP gateway 端口 |
 | `SANDBOX_REQUEST_TIMEOUT_SECONDS` | `600` | SDK 请求超时 |
-| `SANDBOX_CACHE_VOLUME_NAME` | `agent-platform-sandbox-cache` | pvc 模式的共享缓存卷名（DNS-1123）；host 模式改用 `SANDBOX_HOST_CACHE_ROOT` |
+| `SANDBOX_CACHE_VOLUME_NAME` | `robo-sandbox-cache` | pvc 模式的共享缓存卷名（DNS-1123）；host 模式改用 `SANDBOX_HOST_CACHE_ROOT` |
 | `SANDBOX_RESOURCE_CPU` | 空 | 沙箱 CPU 限制，如 `2` 或 `2000m`；留空用 OpenSandbox 默认 |
 | `SANDBOX_RESOURCE_MEMORY` | 空 | 沙箱内存限制，如 `2Gi`；留空用 OpenSandbox 默认 |
 | `SANDBOX_NETWORK_DEFAULT_ACTION` | 空 | 出站默认动作 `allow`/`deny`；留空不发送网络策略 |
@@ -157,7 +157,7 @@ docker compose --profile sandbox up -d --no-build backend
 
 ### 5.1 推荐镜像
 
-`agent-platform-sandbox:latest` 基于 `python:3.12-slim-bookworm`，已配置：
+`robo-sandbox:latest` 基于 `python:3.12-slim-bookworm`，已配置：
 
 | 安装方式 | 镜像源 |
 | --- | --- |
@@ -183,7 +183,7 @@ AgentScope 只在 `_mcp_gateway_app.py` 不存在时才执行 bootstrap。预烘
 
 ### 5.2 共享缓存卷
 
-每个新沙箱都是全新容器，容器内的 `/root/.cache` 默认随容器销毁。为了让 MCP / npm / pip / uv 的下载结果跨沙箱复用，平台把命名为 `agent-platform-sandbox-cache` 的卷同时挂给 backend 和沙箱：
+每个新沙箱都是全新容器，容器内的 `/root/.cache` 默认随容器销毁。为了让 MCP / npm / pip / uv 的下载结果跨沙箱复用，平台把命名为 `robo-sandbox-cache` 的卷同时挂给 backend 和沙箱：
 
 | 位置 | 挂载 |
 | --- | --- |
@@ -193,7 +193,7 @@ AgentScope 只在 `_mcp_gateway_app.py` 不存在时才执行 bootstrap。预烘
 - 按用户子目录隔离，用户之间不共享缓存内容；
 - subPath 目录必须存在，backend 在创建沙箱前用 `SANDBOX_CACHE_DIR` 创建它；
 - `host` 模式改为挂 `SANDBOX_HOST_CACHE_ROOT/<user_id>`，留空则不挂缓存；
-- 需要清空缓存时删除该卷即可：`docker volume rm agent-platform-sandbox-cache`（需先停掉相关容器）。
+- 需要清空缓存时删除该卷即可：`docker volume rm robo-sandbox-cache`（需先停掉相关容器）。
 
 ### 5.3 技能共享（每用户一份）
 
@@ -214,7 +214,7 @@ AgentScope 只在 `_mcp_gateway_app.py` 不存在时才执行 bootstrap。预烘
 
 ```bash
 # 仓库根目录
-docker build -f docker/sandbox.Dockerfile -t agent-platform-sandbox:latest .
+docker build -f docker/sandbox.Dockerfile -t robo-sandbox:latest .
 ```
 
 > 镜像必须存在于 **OpenSandbox server 所在机器的 Docker** 中。本机模式下两者共用同一个 Docker daemon，构建一次即可。
@@ -225,13 +225,13 @@ docker build -f docker/sandbox.Dockerfile -t agent-platform-sandbox:latest .
 # 升级 agentscope 后
 docker build \
   --build-arg AGENTSCOPE_VERSION=<uv.lock 中的版本> \
-  -f docker/sandbox.Dockerfile -t agent-platform-sandbox:latest .
+  -f docker/sandbox.Dockerfile -t robo-sandbox:latest .
 ```
 
 ### 5.5 验证安装源
 
 ```bash
-docker run --rm agent-platform-sandbox:latest sh -c '
+docker run --rm robo-sandbox:latest sh -c '
   apt-get update -qq && apt-get install -y -qq jq && jq --version
   pip install -q six && python -c "import six; print(six.__version__)"
   npm ping
@@ -256,7 +256,7 @@ docker run --rm agent-platform-sandbox:latest sh -c '
 在 `docker/sandbox.Dockerfile` 中追加需要的系统包或 Python 包，重新构建并设置：
 
 ```bash
-SANDBOX_IMAGE=agent-platform-sandbox:latest
+SANDBOX_IMAGE=robo-sandbox:latest
 ```
 
 注意：
@@ -267,7 +267,7 @@ SANDBOX_IMAGE=agent-platform-sandbox:latest
 
 ## 6. 数据与目录
 
-- 命名卷：`agent-platform-backend-data`
+- 命名卷：`robo-backend-data`
 - 卷内结构：
 
 ```text
@@ -289,9 +289,9 @@ SANDBOX_IMAGE=agent-platform-sandbox:latest
 
 ```bash
 docker compose stop backend
-docker volume create agent-platform-backend-data
+docker volume create robo-backend-data
 docker run --rm -v agent-platform_backend_data:/from \
-  -v agent-platform-backend-data:/to \
+  -v robo-backend-data:/to \
   python:3.12-slim-bookworm sh -c 'cp -a /from/. /to/'
 docker compose --profile sandbox up -d --no-build
 ```
@@ -364,7 +364,7 @@ uv pip install --python /usr/local/bin/python3 requests
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
-| `422 claimName string_pattern_mismatch` | 卷名含下划线 | 使用 `agent-platform-backend-data` |
+| `422 claimName string_pattern_mismatch` | 卷名含下划线 | 使用 `robo-backend-data` |
 | `422 volumes[0].name string_too_long` | 卷标识超过 63 字符 | 已由哈希命名修复；不要回退旧实现 |
 | 创建沙箱时报卷不存在 | 新卷未创建/未迁移 | 按 6.1 迁移 |
 | bootstrap 卡住或失败 | 沙箱无法访问 apt/PyPI/astral.sh | 使用内置镜像源；检查网络与 `docker compose logs opensandbox-server` |

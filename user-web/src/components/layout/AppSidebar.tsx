@@ -2,6 +2,7 @@ import { BotMessageSquare, Boxes, LogOut } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { TOKEN_KEY, USER_KEY } from '@/api/client';
+import { RoboMark } from '@/components/brand/RoboLogo';
 import {
 	Sidebar,
 	SidebarContent,
@@ -34,9 +35,14 @@ export function AppSidebar() {
 			className="w-[calc(var(--sidebar-width-icon)+1px)]! bg-transparent"
 		>
 			<SidebarHeader>
-				<div className="flex items-center justify-center size-8 mt-2 rounded-full bg-primary text-primary-foreground text-sm font-semibold">
-					AI
-				</div>
+				<button
+					type="button"
+					onClick={() => navigate('/chat')}
+					aria-label={t('brand.name')}
+					className="flex items-center justify-center size-8 mt-2 rounded-lg hover:bg-sidebar-accent transition-colors"
+				>
+					<RoboMark size={26} />
+				</button>
 			</SidebarHeader>
 			<SidebarContent>
 				<SidebarGroup>
@@ -47,7 +53,7 @@ export function AppSidebar() {
 									tooltip={{ children: t('nav.chat'), hidden: false }}
 									isActive={location.pathname.startsWith('/chat')}
 									onClick={() => navigate('/chat')}
-									className="justify-center"
+									className="justify-center data-active:bg-brand-soft data-active:text-brand"
 								>
 									<BotMessageSquare />
 								</SidebarMenuButton>
@@ -57,7 +63,7 @@ export function AppSidebar() {
 									tooltip={{ children: t('nav.spaces'), hidden: false }}
 									isActive={location.pathname.startsWith('/spaces')}
 									onClick={() => navigate('/spaces')}
-									className="justify-center"
+									className="justify-center data-active:bg-brand-soft data-active:text-brand"
 								>
 									<Boxes />
 								</SidebarMenuButton>

@@ -38,7 +38,7 @@ async def test_acquire_and_release_roundtrip():
     token = await lease.acquire("ws-1")
 
     assert token is not None
-    key = "agent-platform:sandbox-lease:ws-1"
+    key = "robo:sandbox-lease:ws-1"
     assert client.store[key] == token
 
     await lease.release("ws-1", token)

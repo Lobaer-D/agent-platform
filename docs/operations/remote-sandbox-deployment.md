@@ -92,7 +92,7 @@ docker compose logs -f
 ```bash
 # 在远程服务器上
 cd /home/asd/agent-platform-sandbox
-docker build -f sandbox.Dockerfile -t agent-platform-sandbox:latest .
+docker build -f sandbox.Dockerfile -t robo-sandbox:latest .
 ```
 
 镜像在 AgentScope gateway 预烘焙层之上，额外包含：
@@ -117,7 +117,7 @@ SANDBOX_BACKEND=opensandbox
 SANDBOX_DOMAIN=192.168.1.85:8090
 SANDBOX_PROTOCOL=http
 SANDBOX_API_KEY=<与远程 config.toml 一致>
-SANDBOX_IMAGE=agent-platform-sandbox:latest
+SANDBOX_IMAGE=robo-sandbox:latest
 
 # hybrid + NFS + host bind（当前实际部署）
 SANDBOX_RUNTIME_MODE=hybrid
@@ -156,7 +156,7 @@ NFS 导出目录（详见 [sandbox-volume-sharing.md](sandbox-volume-sharing.md)
 ```bash
 # 本机
 docker run --rm \
-  -v agent-platform-backend-data:/data \
+  -v robo-backend-data:/data \
   -v "$PWD/.tmp:/backup" \
   alpine tar czf /backup/workspaces.tgz -C /data workspaces
 scp .tmp/workspaces.tgz asd@192.168.1.85:/home/asd/agent-platform-sandbox/
@@ -170,11 +170,11 @@ docker run --rm \
                  && cp -a /tmp/workspaces/. /to/'
 ```
 
-如果远程已经有 Docker 卷 `agent-platform-backend-data`，也可以直接：
+如果远程已经有 Docker 卷 `robo-backend-data`，也可以直接：
 
 ```bash
 docker run --rm \
-  -v agent-platform-backend-data:/from \
+  -v robo-backend-data:/from \
   -v /home/asd/agent-platform-data/workspaces:/to \
   alpine sh -c 'cp -a /from/workspaces/. /to/'
 ```

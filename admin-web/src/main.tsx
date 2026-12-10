@@ -11,8 +11,12 @@ import App from './App';
 /** Shared with user-web so both apps read as one product. */
 const theme: ThemeConfig = {
   token: {
-    colorPrimary: '#18191C',
-    colorInfo: '#18191C',
+    // RoBo coral is the brand accent; neutral text stays #18191C so the
+    // base chrome is unchanged. Dark label on coral keeps AA contrast.
+    colorPrimary: '#FF5C46',
+    colorInfo: '#FF5C46',
+    colorLink: '#CC3A24',
+    colorTextLightSolid: '#1A0C09',
     colorText: '#18191C',
     colorTextSecondary: '#6B6F76',
     colorBorder: '#E5E7EB',
@@ -24,9 +28,19 @@ const theme: ThemeConfig = {
       "'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif",
   },
   components: {
-    Layout: { siderBg: '#18191C', headerBg: '#FFFFFF' },
+    Layout: { siderBg: '#141416', headerBg: '#FFFFFF' },
     Table: { headerBg: '#FAFAFA', rowHoverBg: '#F7F8F9' },
-    Menu: { darkItemSelectedBg: 'rgba(170, 59, 255, 0.18)' },
+    Menu: {
+      // Sidebar labels default to 65% white, which reads muddy on the
+      // dark sider. Lift text to 85% and make the selected row a clear
+      // coral block so the current page is obvious at a glance.
+      darkItemColor: 'rgba(255, 255, 255, 0.85)',
+      darkItemHoverColor: '#FFFFFF',
+      darkItemHoverBg: 'rgba(255, 255, 255, 0.08)',
+      darkItemSelectedColor: '#1A0C09',
+      darkItemSelectedBg: '#FF5C46',
+      darkGroupTitleColor: 'rgba(255, 255, 255, 0.62)',
+    },
   },
 };
 

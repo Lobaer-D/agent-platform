@@ -8,8 +8,8 @@
 #
 # 可选：
 #   COPY_EXISTING=0  跳过从 Docker 卷复制已有工作区
-#   WORKSPACE_VOLUME=agent-platform-backend-data
-#   CACHE_VOLUME=agent-platform-sandbox-cache
+#   WORKSPACE_VOLUME=robo-backend-data
+#   CACHE_VOLUME=robo-sandbox-cache
 #
 # 脚本是幂等的：目录已存在、导出已配置、数据已复制时会跳过对应步骤。
 
@@ -17,8 +17,8 @@ set -euo pipefail
 
 DATA_ROOT="${DATA_ROOT:-/home/asd/agent-platform-data}"
 CLIENT_CIDR="${CLIENT_CIDR:-192.168.0.0/16}"
-WORKSPACE_VOLUME="${WORKSPACE_VOLUME:-agent-platform-backend-data}"
-CACHE_VOLUME="${CACHE_VOLUME:-agent-platform-sandbox-cache}"
+WORKSPACE_VOLUME="${WORKSPACE_VOLUME:-robo-backend-data}"
+CACHE_VOLUME="${CACHE_VOLUME:-robo-sandbox-cache}"
 COPY_EXISTING="${COPY_EXISTING:-1}"
 EXPORTS_FILE="${EXPORTS_FILE:-/etc/exports}"
 

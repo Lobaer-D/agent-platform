@@ -25,8 +25,26 @@ export function AdminLayout() {
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Sider theme="dark" width={208} breakpoint="lg" collapsedWidth={0}>
-        <div style={{ color: '#fff', padding: 20, fontWeight: 600 }}>
-          智能体平台
+        <div
+          style={{
+            color: '#fff',
+            padding: 20,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <img
+            src={`${import.meta.env.BASE_URL}brand/robo-mark-2tone.svg`}
+            alt="RoBo"
+            width={24}
+            height={24}
+          />
+          <span>RoBo</span>
+          <span style={{ color: 'rgba(255,255,255,.72)', fontWeight: 400, fontSize: 12 }}>
+            管理端
+          </span>
         </div>
         <Menu
           theme="dark"

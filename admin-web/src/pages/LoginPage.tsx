@@ -36,7 +36,20 @@ export function LoginPage() {
         background: '#f1f5f9',
       }}
     >
-      <Card title="智能体平台 · 管理端" style={{ width: 380 }}>
+      <Card
+        title={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <img
+              src={`${import.meta.env.BASE_URL}brand/robo-mark-2tone.svg`}
+              alt="RoBo"
+              width={22}
+              height={22}
+            />
+            RoBo · 管理端
+          </span>
+        }
+        style={{ width: 380 }}
+      >
         <Form
           layout="vertical"
           onFinish={submit}

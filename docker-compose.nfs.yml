@@ -32,7 +32,7 @@ services:
 
 volumes:
   backend_workspaces_nfs:
-    name: agent-platform-workspaces-nfs
+    name: robo-workspaces-nfs
     driver: local
     driver_opts:
       type: nfs
@@ -42,7 +42,7 @@ volumes:
       device: ":${NFS_WORKSPACES_EXPORT:?请在 .env 设置 NFS_WORKSPACES_EXPORT}"
 
   sandbox_cache_nfs:
-    name: agent-platform-sandbox-cache-nfs
+    name: robo-sandbox-cache-nfs
     driver: local
     driver_opts:
       type: nfs
