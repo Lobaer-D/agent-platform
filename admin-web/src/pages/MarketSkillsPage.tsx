@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
 import { HubBrowser } from '@/components/HubBrowser';
+import { MarketSkillDrawer } from '@/components/MarketSkillDrawer';
 
 interface MarketSkillItem {
   id: string;
@@ -36,6 +37,7 @@ export function MarketSkillsPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [hubOpen, setHubOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [drawerId, setDrawerId] = useState<string | null>(null);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [form] = Form.useForm();
 
@@ -91,7 +93,15 @@ export function MarketSkillsPage() {
   };
 
   const columns: ColumnsType<MarketSkillItem> = [
-    { title: '名称', dataIndex: 'name' },
+    {
+      title: '名称',
+      dataIndex: 'name',
+      render: (name: string, row) => (
+        <Button type="link" onClick={() => setDrawerId(row.id)}>
+          {name}
+        </Button>
+      ),
+    },
     {
       title: '来源',
       key: 'source',
@@ -123,14 +133,19 @@ export function MarketSkillsPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 80,
+      width: 120,
       render: (_, row) => (
-        <Popconfirm
-          title="从市场移除？已绑定该技能的智能体不受影响。"
-          onConfirm={() => void remove(row)}
-        >
-          <Button size="small" danger icon={<DeleteOutlined />} />
-        </Popconfirm>
+        <Space>
+          <Button size="small" onClick={() => setDrawerId(row.id)}>
+            详情
+          </Button>
+          <Popconfirm
+            title="从市场移除？已绑定该技能的智能体不受影响。"
+            onConfirm={() => void remove(row)}
+          >
+            <Button size="small" danger icon={<DeleteOutlined />} />
+          </Popconfirm>
+        </Space>
       ),
     },
   ];
@@ -200,6 +215,12 @@ export function MarketSkillsPage() {
         presentNames={items.map((item) => item.name)}
         onClose={() => setHubOpen(false)}
         onInstalled={load}
+      />
+
+      <MarketSkillDrawer
+        marketId={drawerId}
+        onClose={() => setDrawerId(null)}
+        onChanged={load}
       />
     </Card>
   );
