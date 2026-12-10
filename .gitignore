@@ -4,6 +4,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .env
+# 本地备份可能包含真实密钥，不要提交
+*.bak
 data/
 node_modules/
 dist/

@@ -154,6 +154,20 @@ backend 在另一台机器、又想让文件面板与沙箱共享工作区（`hy
 compose 与导出脚本示例在
 [docs/operations/examples/remote-sandbox-85/](docs/operations/examples/remote-sandbox-85/)。
 
+**从零开始的完整教程**（远程 NFS 与本地沙箱两种形态、逐项环境变量、镜像构建、
+NFS 配置、一键启动、验收与排障）见
+[docs/operations/沙箱部署完整教程.md](docs/operations/沙箱部署完整教程.md)。
+
+一键启动脚本：
+
+```bash
+# 本地服务 + 本地沙箱 + 本地工作区（命名卷）
+bash scripts/up-local-sandbox.sh
+
+# 本地服务 + 远程沙箱 + NFS 共享卷（不启用 Langfuse）
+bash scripts/up-remote-nfs.sh
+```
+
 > 使用 NFS 共享卷后，backend 必须带 override 启动：
 > `docker compose -f docker-compose.yml -f docker-compose.nfs.yml up -d --no-build backend`。
 > `./scripts/start.sh` 只加载 base compose，会把 backend 挂回本地空卷，
