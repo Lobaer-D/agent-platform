@@ -20,6 +20,7 @@ import type { Dayjs } from 'dayjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, errorMessage } from '@/api/client';
+import { formatDateTime as formatTime } from '@/utils/datetime';
 import {
   fetchLangfuseLink,
   fetchTraceMessages,
@@ -51,11 +52,6 @@ interface AgentOption {
 type DateRange = [Dayjs | null, Dayjs | null] | null;
 
 const { RangePicker } = DatePicker;
-
-function formatTime(value?: string | null) {
-  if (!value) return '-';
-  return value.replace('T', ' ').slice(0, 19);
-}
 
 export function TracesPage() {
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -359,13 +355,14 @@ export function TracesPage() {
       </Space>
 
       <Row gutter={16}>
-        <Col span={10}>
+        <Col xs={24} lg={10}>
           <Table
             rowKey="session_id"
             size="small"
             loading={loadingSessions}
             dataSource={rows}
             columns={columns}
+            scroll={{ x: 'max-content' }}
             pagination={{
               current: page,
               total,
@@ -373,11 +370,21 @@ export function TracesPage() {
               onChange: (next) => void loadSessions(next),
             }}
             onRow={(row) => ({
+              tabIndex: 0,
+              role: 'button',
+              'aria-label': `查看会话 ${row.session_id}`,
+              style: { cursor: 'pointer' },
               onClick: () => void openSession(row),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  void openSession(row);
+                }
+              },
             })}
           />
         </Col>
-        <Col span={14}>
+        <Col xs={24} lg={14}>
           {selected ? (
             <Spin spinning={loadingDetail || loadingOperations}>
               <Tabs

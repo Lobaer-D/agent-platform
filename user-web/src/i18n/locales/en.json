@@ -95,6 +95,8 @@
 		"readOnlyTooltip": "Shared with you as read-only; editing and deletion are disabled.",
 		"completed": "Completed",
 		"failed": "Failed",
+		"denied": "Denied",
+		"interrupted": "Interrupted",
 		"running": "Running",
 		"save": "Save",
 		"saving": "Saving…",
@@ -165,6 +167,7 @@
 		"toComplete": "to complete",
 		"attach": "Attach file",
 		"attachNotSupported": "This model does not support file attachments",
+		"removeAttachment": "Remove attachment",
 		"send": "Send",
 		"queue": "Add to queue",
 		"queued_one": "{{count}} message queued",
@@ -341,6 +344,7 @@
 		},
 		"newSession": "New Session",
 		"greeting": "Where should we start?",
+		"messages": "Conversation messages",
 		"maxItersExceeded": {
 			"title": "Reached the iteration limit",
 			"description": "Send a new message to keep going, or continue the current task.",
@@ -876,6 +880,7 @@
 		"blockedBy": "blocked by"
 	},
 	"panel": {
+		"menu": "Panels",
 		"background": {
 			"title": "Background tools",
 			"runningCount": "Running: {{count}}",
@@ -1095,6 +1100,7 @@
 	},
 	"mcp": {
 		"subtitle": "Browse and install MCP servers",
+		"deleteEntity": "MCP server",
 		"hubsLabel": "Hubs",
 		"searchPlaceholder": "Search this hub",
 		"mineSearchPlaceholder": "Search your MCPs",
@@ -1121,6 +1127,7 @@
 	},
 	"skill": {
 		"subtitle": "Browse and install skills",
+		"deleteEntity": "skill",
 		"hubsLabel": "Hubs",
 		"searchPlaceholder": "Search this hub",
 		"mineSearchPlaceholder": "Search your skills",

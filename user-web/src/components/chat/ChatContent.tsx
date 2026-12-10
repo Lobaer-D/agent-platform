@@ -361,7 +361,11 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 				<MessageScrollerProvider autoScroll={true} defaultScrollPosition={'end'}>
 					<MessageScroller>
 						<MessageScrollerViewport>
-							<MessageScrollerContent>
+							<MessageScrollerContent
+								role="log"
+								aria-live="polite"
+								aria-label={t('chat.messages')}
+							>
 								{msgs.map((message, index) => {
 									const previous = msgs[index - 1];
 									const at =

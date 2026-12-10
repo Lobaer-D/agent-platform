@@ -5,22 +5,50 @@ import type { ReactNode } from 'react';
 import type { ToolCallWithResult } from './types';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Separator } from '@/components/ui/separator';
+import { useTranslation } from '@/i18n/useI18n';
 import { cn } from '@/lib/utils';
 import { formatNumber } from '@/utils/common.ts';
 
 export function ToolStateIcon({ state }: { state: ToolResultBlock['state'] | undefined }) {
+	const { t } = useTranslation();
 	if (state === 'success') {
-		return <Check className="size-3 text-emerald-600 dark:text-emerald-400 shrink-0" />;
+		return (
+			<Check
+				role="img"
+				aria-label={t('common.completed')}
+				className="size-3 text-emerald-600 dark:text-emerald-400 shrink-0"
+			/>
+		);
 	}
 	if (state === 'error') {
-		return <X className="size-3 text-red-600 dark:text-red-400  shrink-0" />;
+		return (
+			<X
+				role="img"
+				aria-label={t('common.failed')}
+				className="size-3 text-red-600 dark:text-red-400  shrink-0"
+			/>
+		);
 	}
 	if (state === 'interrupted' || state === 'denied') {
-		return <Ban className="size-3 !h-3 min-h-3 shrink-0" />;
+		return (
+			<Ban
+				role="img"
+				aria-label={t(
+					state === 'denied' ? 'common.denied' : 'common.interrupted',
+				)}
+				className="size-3 !h-3 min-h-3 shrink-0"
+			/>
+		);
 	}
 
 	// running
-	return <LoaderCircle className="size-3 shrink-0 animate-spin" />;
+	return (
+		<LoaderCircle
+			role="img"
+			aria-label={t('common.running')}
+			className="size-3 shrink-0 animate-spin"
+		/>
+	);
 }
 
 /**
@@ -80,14 +108,13 @@ export function ToolCallRow({
 	// text transparent). We target the direct span children of this flex row
 	// instead of wrapping ``header``, which also keeps their ``gap-x-2`` spacing.
 	const isRunning = !pair.result || pair.result.state === 'running';
-	const row = (
-		<div
-			className={cn(
-				'group flex flex-row gap-x-2 items-center w-full',
-				expandable && 'cursor-pointer',
-				isRunning && 'shimmer',
-			)}
-		>
+	const rowClassName = cn(
+		'group flex flex-row gap-x-2 items-center w-full text-left',
+		expandable && 'cursor-pointer',
+		isRunning && 'shimmer',
+	);
+	const rowContent = (
+		<>
 			{header}
 			<ToolStateIcon state={pair.result?.state} />
 			{expandable && (
@@ -97,14 +124,18 @@ export function ToolCallRow({
 					}
 				/>
 			)}
-		</div>
+		</>
 	);
 
-	if (!expandable) return row;
+	if (!expandable) return <div className={rowClassName}>{rowContent}</div>;
 
 	return (
 		<Collapsible>
-			<CollapsibleTrigger asChild>{row}</CollapsibleTrigger>
+			<CollapsibleTrigger asChild>
+				<button type="button" className={rowClassName}>
+					{rowContent}
+				</button>
+			</CollapsibleTrigger>
 			<CollapsibleContent>{body}</CollapsibleContent>
 		</Collapsible>
 	);

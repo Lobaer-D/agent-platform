@@ -100,7 +100,10 @@ function MessageTime({ createdAt }: { createdAt: string }) {
 	const date = parseServerDate(createdAt);
 	if (!date) return null;
 	return (
-		<time dateTime={createdAt} className="invisible whitespace-nowrap tabular-nums">
+		<time
+			dateTime={createdAt}
+			className="opacity-100 pointer-fine:opacity-0 whitespace-nowrap tabular-nums transition-opacity"
+		>
 			{formatBeijing(date, isBeijingToday(date) ? 'HH:mm' : 'yyyy-MM-dd HH:mm')}
 		</time>
 	);
@@ -583,10 +586,13 @@ function ASMessageBubbleComponent({ message, onOpenArtifact }: MessageBubbleProp
 						<BubbleContent>
 							<Collapsible>
 								<CollapsibleTrigger asChild>
-									<div className="group flex w-full cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-primary">
+									<button
+										type="button"
+										className="group flex w-full cursor-pointer items-center gap-2 text-left text-sm text-muted-foreground hover:text-primary"
+									>
 										<span>{t('messageBubble.process')}</span>
 										<ChevronRight className="size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
-									</div>
+									</button>
 								</CollapsibleTrigger>
 								<CollapsibleContent className="flex flex-col gap-y-2 pt-2">
 									{processBlocks.map((block, index) => (
@@ -696,7 +702,8 @@ function ThinkingBlockView({ block }: { block: ThinkingBlock }) {
 	return (
 		<Collapsible>
 			<CollapsibleTrigger asChild>
-				<div
+				<button
+					type="button"
 					className={cn(
 						'group w-full flex items-center gap-2 text-left text-sm text-muted-foreground cursor-pointer',
 						isRunning && 'shimmer',
@@ -711,7 +718,7 @@ function ThinkingBlockView({ block }: { block: ThinkingBlock }) {
 						)}
 					</span>
 					<ChevronRight className="hidden group-hover:flex group-data-[state=open]:flex size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
-				</div>
+				</button>
 			</CollapsibleTrigger>
 			<CollapsibleContent asChild>
 				<Markdown
@@ -850,15 +857,16 @@ export function ASBlock({ block, showCodeActions = false, messageFinished = fals
 			return (
 				<Collapsible>
 					<CollapsibleTrigger asChild>
-						<div
+						<button
+							type="button"
 							className={cn(
-								'group w-full flex gap-2 items-center text-sm text-muted-foreground cursor-pointer hover:text-primary',
+								'group w-full flex gap-2 items-center text-left text-sm text-muted-foreground cursor-pointer hover:text-primary',
 								!block.finished_at && 'shimmer',
 							)}
 						>
 							<span>{hintLabel + (hintSublabel ? ` - ${hintSublabel}` : '')}</span>
 							<ChevronRight className="size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
-						</div>
+						</button>
 					</CollapsibleTrigger>
 					<CollapsibleContent className="bg-muted p-2 rounded text-sm">
 						{items.map((item, index) => (
@@ -876,16 +884,17 @@ export function ASBlock({ block, showCodeActions = false, messageFinished = fals
 			return (
 				<Collapsible defaultOpen={false}>
 					<CollapsibleTrigger asChild>
-						<div
+						<button
+							type="button"
 							className={cn(
-								'group w-full flex gap-2 items-center text-sm text-muted-foreground cursor-pointer hover:text-primary',
+								'group w-full flex gap-2 items-center text-left text-sm text-muted-foreground cursor-pointer hover:text-primary',
 								hasRunningCall && 'shimmer',
 							)}
 						>
 							<span>{title}</span>
 							<ChevronRight className="size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
 							<DiffStats insertions={insertions} deletions={deletions} />
-						</div>
+						</button>
 					</CollapsibleTrigger>
 					<CollapsibleContent className="flex flex-col w-full gap-y-1 bg-muted p-2 rounded text-sm text-muted-foreground">
 						{block.calls.map((pair) => renderToolCall(pair, t))}

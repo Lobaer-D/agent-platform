@@ -142,6 +142,7 @@ function ClientToolsContent({
 										<>
 											<Button
 												type="button"
+												aria-label={t('common.edit')}
 												variant="ghost"
 												size="icon-sm"
 												tooltip={t('common.edit')}
@@ -151,6 +152,7 @@ function ClientToolsContent({
 											</Button>
 											<Button
 												type="button"
+												aria-label={t('common.delete')}
 												variant="ghost"
 												size="icon-sm"
 												tooltip={t('common.delete')}

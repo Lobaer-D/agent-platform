@@ -1,4 +1,4 @@
-import { Empty, Modal, Space, Table, Tag, message } from 'antd';
+import { Button, Empty, Modal, Space, Table, Tag, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 
@@ -125,7 +125,15 @@ export function MarketPicker({
         bound.includes(row.name) ? (
           <Tag color="green">已绑定</Tag>
         ) : (
-          <a onClick={() => void bind(row)}>绑定</a>
+          <Button
+            type="link"
+            size="small"
+            loading={bindingId === row.id}
+            disabled={bindingId !== undefined && bindingId !== row.id}
+            onClick={() => void bind(row)}
+          >
+            绑定
+          </Button>
         ),
     },
   ];
@@ -143,10 +151,11 @@ export function MarketPicker({
         rowKey="id"
         size="small"
         tableLayout="fixed"
-        loading={loading || bindingId !== undefined}
+        loading={loading}
         columns={columns}
         dataSource={items}
-        pagination={false}
+        pagination={{ pageSize: 10, showSizeChanger: false }}
+        scroll={{ y: 400 }}
         locale={{
           emptyText: (
             <Empty

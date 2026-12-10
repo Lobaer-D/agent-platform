@@ -1180,6 +1180,7 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 											<Button
 												variant="ghost"
 												size="sm"
+												aria-label={t('panel.menu')}
 												className="gap-1 px-2"
 											>
 												<PanelRight />

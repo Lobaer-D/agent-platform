@@ -592,6 +592,7 @@ export const TextInput = forwardRef<TextInputRef, TextInputProps>(
 										</AttachmentContent>
 										<AttachmentActions>
 											<AttachmentAction
+												aria-label={t('textInput.removeAttachment')}
 												onClick={() =>
 													setFiles((current) =>
 														current.filter((f) => f !== file),
@@ -708,6 +709,7 @@ export const TextInput = forwardRef<TextInputRef, TextInputProps>(
 								<TooltipTrigger asChild>
 									<Button
 										type="button"
+										aria-label={t('textInput.attach')}
 										variant="ghost"
 										size="icon-lg"
 										onClick={() => fileInputRef.current?.click()}

@@ -5,6 +5,8 @@ import {
   Drawer,
   Form,
   Input,
+  Modal,
+  Popconfirm,
   Select,
   Space,
   Table,
@@ -98,6 +100,31 @@ const THINKING_OPTIONS: { value: ThinkingMode; label: string }[] = [
   { value: 'on', label: '开启' },
   { value: 'off', label: '关闭' },
 ];
+
+/**
+ * Which tab a field lives on. Validation errors on a hidden tab would
+ * otherwise make 保存配置 look like a no-op, so we jump to the tab that
+ * holds the first invalid field.
+ */
+const FIELD_TAB: Record<string, string> = {
+  agent_name: 'basic',
+  system_prompt: 'basic',
+  chat_credential_id: 'model',
+  chat_model: 'model',
+  chat_thinking: 'model',
+  fallback_credential_id: 'model',
+  fallback_model: 'model',
+  fallback_thinking: 'model',
+  tts_credential_id: 'voice',
+  tts_model: 'voice',
+  tts_voice: 'voice',
+  asr_credential_id: 'voice',
+  asr_model: 'voice',
+  realtime_credential_id: 'voice',
+  realtime_model: 'voice',
+  permission_mode: 'mode',
+  kb_ids: 'knowledge',
+};
 
 /**
  * A model is thinking-capable when its card exposes the thinking_enable
@@ -195,6 +222,7 @@ export function AgentConfigDrawer({
   const [models, setModels] = useState<Record<string, ModelCard[]>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState('basic');
 
   // Which market picker is open: binding only ever comes from the
   // market, never from a per-agent upload or manual config.
@@ -287,6 +315,7 @@ export function AgentConfigDrawer({
   useEffect(() => {
     if (!agent) return;
     setLoading(true);
+    setActiveTab('basic');
     form.resetFields();
     Promise.all([
       api.get(`/api/admin/agents/${agent.agent_id}/preset`, {
@@ -380,8 +409,25 @@ export function AgentConfigDrawer({
   };
 
   const save = async () => {
-    if (!agent) return;
-    const values = await form.validateFields();
+    if (!agent || saving) return;
+    let values: Record<string, unknown>;
+    try {
+      values = await form.validateFields();
+    } catch (error) {
+      // Validation failure must be visible: switch to the tab holding the
+      // first invalid field, then scroll it into view.
+      const errorFields = (
+        error as { errorFields?: { name: (string | number)[] }[] }
+      ).errorFields;
+      const field = errorFields?.[0]?.name?.[0] as string | undefined;
+      const tab = field ? FIELD_TAB[field] : undefined;
+      if (tab) setActiveTab(tab);
+      if (field) {
+        window.setTimeout(() => form.scrollToField(field, { block: 'center' }), 0);
+      }
+      message.error('请先补全必填项');
+      return;
+    }
     const tts = buildVoiceModel(values, 'tts', 'tts');
     if (tts) {
       const voice = values.tts_voice as string | undefined;
@@ -449,6 +495,27 @@ export function AgentConfigDrawer({
     }
   };
 
+  /**
+   * The drawer is closed by the X, the mask, Escape and the footer button.
+   * All four route through here so a half-edited config is never lost by a
+   * stray click.
+   */
+  const requestClose = () => {
+    if (saving) return;
+    if (!form.isFieldsTouched()) {
+      onClose();
+      return;
+    }
+    Modal.confirm({
+      title: '放弃未保存的修改？',
+      content: '关闭后本次修改不会保存。',
+      okText: '放弃修改',
+      okButtonProps: { danger: true },
+      cancelText: '继续编辑',
+      onOk: onClose,
+    });
+  };
+
   const credentialOptions = credentials.map((credential) => ({
     value: credential.id,
     label: `${credential.data.name || credential.id}（${credential.data.type}）`,
@@ -493,12 +560,20 @@ export function AgentConfigDrawer({
       title: '操作',
       key: 'actions',
       render: (_, row) => (
-        <Button
-          size="small"
-          danger
-          icon={<DeleteOutlined />}
-          onClick={() => void removeMcp(row.name)}
-        />
+        <Popconfirm
+          title={`解绑 MCP「${row.name}」？`}
+          okText="解绑"
+          okButtonProps={{ danger: true }}
+          cancelText="取消"
+          onConfirm={() => void removeMcp(row.name)}
+        >
+          <Button
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            aria-label={`解绑 ${row.name}`}
+          />
+        </Popconfirm>
       ),
     },
   ];
@@ -530,12 +605,20 @@ export function AgentConfigDrawer({
       title: '操作',
       key: 'actions',
       render: (_, row) => (
-        <Button
-          size="small"
-          danger
-          icon={<DeleteOutlined />}
-          onClick={() => void removeSkill(row.name)}
-        />
+        <Popconfirm
+          title={`解绑技能「${row.name}」？`}
+          okText="解绑"
+          okButtonProps={{ danger: true }}
+          cancelText="取消"
+          onConfirm={() => void removeSkill(row.name)}
+        >
+          <Button
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            aria-label={`解绑 ${row.name}`}
+          />
+        </Popconfirm>
       ),
     },
   ];
@@ -543,14 +626,19 @@ export function AgentConfigDrawer({
   return (
     <Drawer
       title={`配置智能体：${agent?.name ?? ''}`}
-      width={880}
+      width="min(880px, 100vw)"
       open={agent !== null}
-      onClose={onClose}
+      onClose={requestClose}
       destroyOnClose
       extra={
         <Space>
-          <Button onClick={onClose}>关闭</Button>
-          <Button type="primary" loading={saving} onClick={() => void save()}>
+          <Button onClick={requestClose}>关闭</Button>
+          <Button
+            type="primary"
+            loading={saving}
+            disabled={saving || loading}
+            onClick={() => void save()}
+          >
             保存配置
           </Button>
         </Space>
@@ -564,6 +652,8 @@ export function AgentConfigDrawer({
       />
       <Form form={form} layout="vertical" disabled={loading}>
         <Tabs
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             {
               key: 'basic',

@@ -38,28 +38,46 @@ export function LoginPage() {
 	};
 
 	return (
-		<div className="min-h-screen flex items-center justify-center bg-background">
+		<div className="min-h-dvh flex items-center justify-center bg-background px-4">
 			<form
 				onSubmit={submit}
 				className="w-[360px] rounded-xl border p-8 shadow-sm space-y-4"
 			>
 				<h1 className="text-xl font-semibold">登录智能体平台</h1>
-				<input
-					className="w-full rounded-md border px-3 py-2"
-					placeholder="用户名"
-					value={username}
-					onChange={(event) => setUsername(event.target.value)}
-					autoComplete="username"
-				/>
-				<input
-					className="w-full rounded-md border px-3 py-2"
-					placeholder="密码"
-					type="password"
-					value={password}
-					onChange={(event) => setPassword(event.target.value)}
-					autoComplete="current-password"
-				/>
-				{error ? <p className="text-sm text-red-500">{error}</p> : null}
+				<div className="space-y-1">
+					<label htmlFor="login-username" className="text-sm font-medium">
+						用户名
+					</label>
+					<input
+						id="login-username"
+						className="w-full rounded-md border px-3 py-2"
+						placeholder="用户名"
+						value={username}
+						onChange={(event) => setUsername(event.target.value)}
+						autoComplete="username"
+						required
+					/>
+				</div>
+				<div className="space-y-1">
+					<label htmlFor="login-password" className="text-sm font-medium">
+						密码
+					</label>
+					<input
+						id="login-password"
+						className="w-full rounded-md border px-3 py-2"
+						placeholder="密码"
+						type="password"
+						value={password}
+						onChange={(event) => setPassword(event.target.value)}
+						autoComplete="current-password"
+						required
+					/>
+				</div>
+				{error ? (
+					<p role="alert" className="text-sm text-destructive">
+						{error}
+					</p>
+				) : null}
 				<button
 					className="w-full rounded-md bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50"
 					type="submit"

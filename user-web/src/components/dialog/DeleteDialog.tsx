@@ -1,4 +1,4 @@
-import { Loader2, CheckCircle, CircleAlert } from 'lucide-react';
+import { Loader2, Trash2, CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -55,11 +55,11 @@ export function DeleteDialog({
 						<CircleAlert className="size-3.5" />
 						{t('common.cancel')}
 					</Button>
-					<Button onClick={handleConfirm} disabled={deleting} autoFocus>
+					<Button variant="destructive" onClick={handleConfirm} disabled={deleting}>
 						{deleting ? (
 							<Loader2 className="size-3.5 animate-spin" />
 						) : (
-							<CheckCircle className="size-3.5" />
+							<Trash2 className="size-3.5" />
 						)}
 						{confirmLabel ?? t('common.confirm')}
 					</Button>

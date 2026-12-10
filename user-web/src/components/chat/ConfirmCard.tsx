@@ -29,6 +29,7 @@ export function ConfirmCard({
 	const [selected, setSelected] = useState<SelectOption>('yes');
 	const [hasConfirmed, setHasConfirmed] = useState<boolean>(false);
 	const submittingRef = useRef(false);
+	const cardRef = useRef<HTMLDivElement>(null);
 
 	const handleConfirm = useCallback(
 		async (confirm: boolean, rules?: ToolCallBlock['suggested_rules']) => {
@@ -47,6 +48,30 @@ export function ConfirmCard({
 
 	useEffect(() => {
 		const handleKeyDown = async (e: KeyboardEvent) => {
+			// This listener lives on ``window`` so the shortcut works no
+			// matter where focus is — but the composer stays enabled while a
+			// confirmation is pending, so typing there must never approve the
+			// tool call. Skip keys the composer (or any other editable field)
+			// already handled.
+			if (e.defaultPrevented) return;
+			const target = e.target as HTMLElement | null;
+			if (
+				target?.closest(
+					'input, textarea, select, [contenteditable="true"], [contenteditable=""]',
+				)
+			) {
+				return;
+			}
+			// A focused control outside the card (send, attach, another
+			// prompt) must keep its own Enter/Space behaviour. Controls
+			// inside the card still drive the selection.
+			if (
+				target &&
+				!cardRef.current?.contains(target) &&
+				target.closest('button, a[href], [role="button"]')
+			) {
+				return;
+			}
 			const currentIndex = options.indexOf(selected);
 			switch (e.key) {
 				case 'ArrowUp':
@@ -73,7 +98,10 @@ export function ConfirmCard({
 	}, [handleConfirm, selected, options, toolCall.suggested_rules]);
 
 	return (
-		<div className="bg-muted ring ring-border rounded-[28px] w-full px-6 py-5 space-y-4 text-sm overflow-hidden">
+		<div
+			ref={cardRef}
+			className="bg-muted ring ring-border rounded-[28px] w-full px-6 py-5 space-y-4 text-sm overflow-hidden"
+		>
 			<div className="flex flex-col gap-y-2 max-w-full">
 				<strong className="text-secondary-foreground">{getDisplayName(toolCall, t)}</strong>
 				{/* Capped so a long tool input (raw JSON for MCP tools) cannot

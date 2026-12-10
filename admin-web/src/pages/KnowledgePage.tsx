@@ -248,29 +248,52 @@ export function KnowledgePage() {
       title: '操作',
       key: 'actions',
       render: (_, row) => (
-        <Button
-          size="small"
-          danger
-          icon={<DeleteOutlined />}
-          onClick={() => void removeDocument(row)}
-        />
+        <Popconfirm
+          title={`删除文档「${row.filename}」？`}
+          description="删除后该文档的分块会一并移除，且无法恢复。"
+          okText="删除"
+          okButtonProps={{ danger: true }}
+          cancelText="取消"
+          onConfirm={() => void removeDocument(row)}
+        >
+          <Button
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            aria-label={`删除文档 ${row.filename}`}
+          />
+        </Popconfirm>
       ),
     },
   ];
 
   const columns: ColumnsType<KnowledgeBase> = [
-    { title: '名称', dataIndex: 'name' },
+    {
+      title: '名称',
+      dataIndex: 'name',
+      sorter: (a, b) => a.name.localeCompare(b.name, 'zh'),
+    },
     {
       title: '嵌入模型',
       key: 'embedding',
       render: (_, kb) =>
         `${kb.embedding_model_config.model} · ${kb.embedding_model_config.dimensions}d`,
     },
-    { title: '文档', dataIndex: 'document_count' },
-    { title: '分块', dataIndex: 'chunk_count' },
+    {
+      title: '文档',
+      dataIndex: 'document_count',
+      sorter: (a, b) => a.document_count - b.document_count,
+    },
+    {
+      title: '分块',
+      dataIndex: 'chunk_count',
+      sorter: (a, b) => a.chunk_count - b.chunk_count,
+    },
     {
       title: '操作',
       key: 'actions',
+      width: 160,
+      fixed: 'right',
       render: (_, kb) => (
         <Space>
           <Button size="small" onClick={() => openDocuments(kb)}>
@@ -312,6 +335,7 @@ export function KnowledgePage() {
         loading={loading}
         columns={columns}
         dataSource={rows}
+        scroll={{ x: 'max-content' }}
       />
 
       <Modal

@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { hubApi } from '@/api';
 import type { HubInfo, MCPCard, MCPView } from '@/api';
+import { DeleteDialog } from '@/components/dialog/DeleteDialog';
 import { InstallMCPDialog } from '@/components/dialog/InstallMCPDialog.tsx';
 import { ResourceDetailDrawer } from '@/components/drawer/ResourceDetailDrawer.tsx';
 import { LoadMore } from '@/components/hub/LoadMore.tsx';
@@ -336,6 +337,7 @@ interface MinePanelProps {
 function MinePanel({ mcps, loading, onEdit, onRemove }: MinePanelProps) {
 	const { t } = useTranslation();
 	const [query, setQuery] = useState('');
+	const [deleteTarget, setDeleteTarget] = useState<MCPView | null>(null);
 
 	// Filtered client-side: the library is the user's own and small, so a
 	// round trip per keystroke would buy nothing.
@@ -461,7 +463,8 @@ function MinePanel({ mcps, loading, onEdit, onRemove }: MinePanelProps) {
 									size="icon-sm"
 									variant="ghost"
 									className="text-muted-foreground"
-									onClick={() => onRemove(mcp.id)}
+									aria-label={t('common.delete')}
+									onClick={() => setDeleteTarget(mcp)}
 									title={t('common.delete')}
 								>
 									<Trash2 />
@@ -470,6 +473,21 @@ function MinePanel({ mcps, loading, onEdit, onRemove }: MinePanelProps) {
 						</Item>
 					))}
 				</ItemGroup>
+			)}
+			{deleteTarget && (
+				<DeleteDialog
+					open
+					onOpenChange={(open) => !open && setDeleteTarget(null)}
+					title={t('common.deleteTitle', {
+						entity: t('mcp.deleteEntity'),
+						name: deleteTarget.display_name || deleteTarget.name,
+					})}
+					description={t('common.deleteDescription')}
+					onConfirm={async () => {
+						onRemove(deleteTarget.id);
+						setDeleteTarget(null);
+					}}
+				/>
 			)}
 		</ResourcePanel>
 	);

@@ -95,6 +95,8 @@
 		"readOnlyTooltip": "该资源以只读方式共享给你，编辑和删除均被禁用。",
 		"completed": "已完成",
 		"failed": "已失败",
+		"denied": "已拒绝",
+		"interrupted": "已中断",
 		"running": "运行中",
 		"save": "保存",
 		"saving": "保存中…",
@@ -165,6 +167,7 @@
 		"toComplete": "补全",
 		"attach": "添加附件",
 		"attachNotSupported": "当前模型不支持文件附件",
+		"removeAttachment": "移除附件",
 		"send": "发送",
 		"queue": "加入队列",
 		"queued_one": "{{count}} 条消息正在排队",
@@ -341,6 +344,7 @@
 		},
 		"newSession": "新会话",
 		"greeting": "我们从哪儿开始？",
+		"messages": "对话消息",
 		"maxItersExceeded": {
 			"title": "已达到最大迭代次数",
 			"description": "输入新消息可继续对话，或点击继续以完成当前任务。",
@@ -876,6 +880,7 @@
 		"blockedBy": "依赖"
 	},
 	"panel": {
+		"menu": "面板",
 		"background": {
 			"title": "后台工具",
 			"runningCount": "运行中：{{count}}",
@@ -1095,6 +1100,7 @@
 	},
 	"mcp": {
 		"subtitle": "浏览并安装 MCP 服务",
+		"deleteEntity": "MCP 服务",
 		"hubsLabel": "来源",
 		"searchPlaceholder": "在该来源中搜索",
 		"mineSearchPlaceholder": "搜索你的 MCP",
@@ -1121,6 +1127,7 @@
 	},
 	"skill": {
 		"subtitle": "浏览并安装技能",
+		"deleteEntity": "技能",
 		"hubsLabel": "来源",
 		"searchPlaceholder": "在该来源中搜索",
 		"mineSearchPlaceholder": "搜索你的技能",

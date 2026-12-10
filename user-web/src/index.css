@@ -34,7 +34,7 @@ svg.lucide {
 		[data-slot='message-footer']
 		> time,
 	[data-slot='steering-message']:hover > [role='status'] > time {
-		visibility: visible;
+		opacity: 1;
 	}
 }
 
@@ -143,8 +143,11 @@ svg.lucide {
 	--sidebar-ring: oklch(0.708 0 0);
 
 	--text-secondary: #41454b;
-	--text-tertiary: #a7abb2;
-	--text-data: #8e939a;
+	/* Both tokens are used for 10–12px metadata, so they must clear WCAG AA
+	   (4.5:1) on --bg #f4f5f6. The old #a7abb2 / #8e939a measured 2.1:1 and
+	   2.8:1; #6b6f76 measures 4.6:1. */
+	--text-tertiary: #6b6f76;
+	--text-data: #6b6f76;
 	--surface-muted: #f1f2f4;
 	--row-hover: rgba(24, 25, 28, 0.02);
 	--panel-shadow: 0 1px 2px rgba(24, 25, 28, 0.05), 0 18px 40px -30px rgba(24, 25, 28, 0.28);
@@ -249,6 +252,19 @@ svg.lucide {
 	--row-hover: rgba(255, 255, 255, 0.04);
 	--panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 40px -30px rgba(0, 0, 0, 0.8);
 	--tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* Respect the OS motion preference for every CSS animation/transition.
+   JS-driven motion (framer-motion) opts out separately via useReducedMotion. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
 }
 
 @layer base {

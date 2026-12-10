@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { HubInfo, SkillCard, SkillView } from '@/api';
 import { hubApi, skillApi } from '@/api';
 import { ApiError } from '@/api/client';
+import { DeleteDialog } from '@/components/dialog/DeleteDialog';
 import { ResourceDetailDrawer } from '@/components/drawer/ResourceDetailDrawer.tsx';
 import { LoadMore } from '@/components/hub/LoadMore.tsx';
 import { ResourcePanel } from '@/components/hub/ResourcePanel.tsx';
@@ -315,6 +316,7 @@ interface MinePanelProps {
 function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
 	const { t } = useTranslation();
 	const [query, setQuery] = useState('');
+	const [deleteTarget, setDeleteTarget] = useState<SkillView | null>(null);
 	// The list view omits SKILL.md; the detail endpoint carries it.
 	const drawer = useResourceDrawer(
 		useCallback((skill) => skillApi.get((skill as SkillView).id), []),
@@ -433,9 +435,10 @@ function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
 									variant="ghost"
 									// Deleting from the row must not also
 									// open the drawer behind it.
+									aria-label={t('common.delete')}
 									onClick={(e) => {
 										e.stopPropagation();
-										onRemove(skill.id);
+										setDeleteTarget(skill);
 									}}
 									title={t('common.delete')}
 								>
@@ -457,7 +460,7 @@ function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
 					<Button
 						variant="destructive"
 						onClick={() => {
-							if (drawer.opened) onRemove((drawer.opened as SkillView).id);
+							if (drawer.opened) setDeleteTarget(drawer.opened as SkillView);
 							drawer.close();
 						}}
 					>
@@ -466,6 +469,21 @@ function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
 					</Button>
 				}
 			/>
+			{deleteTarget && (
+				<DeleteDialog
+					open
+					onOpenChange={(open) => !open && setDeleteTarget(null)}
+					title={t('common.deleteTitle', {
+						entity: t('skill.deleteEntity'),
+						name: deleteTarget.display_name || deleteTarget.name,
+					})}
+					description={t('common.deleteDescription')}
+					onConfirm={async () => {
+						onRemove(deleteTarget.id);
+						setDeleteTarget(null);
+					}}
+				/>
+			)}
 		</ResourcePanel>
 	);
 }
