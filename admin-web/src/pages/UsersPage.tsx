@@ -1,21 +1,23 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { MoreOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
+  Dropdown,
   Form,
   Input,
   Modal,
-  Popconfirm,
+  Select,
   Space,
   Table,
   Tag,
   Transfer,
   message,
 } from 'antd';
+import type { MenuProps } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { type Key, useEffect, useState } from 'react';
 
-import { api, errorMessage } from '@/api/client';
+import { api, errorMessage, storedUser } from '@/api/client';
 import { formatDateTime } from '@/utils/datetime';
 
 interface AdminUser {
@@ -54,6 +56,12 @@ export function UsersPage() {
 
   const [createForm] = Form.useForm();
   const [passwordForm] = Form.useForm();
+
+  const [editUser, setEditUser] = useState<AdminUser | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
+  const [editForm] = Form.useForm();
+  const [deleteForm] = Form.useForm();
+  const me = storedUser();
 
   const load = async (nextPage = page, nextQuery = query) => {
     setLoading(true);
@@ -147,6 +155,57 @@ export function UsersPage() {
     }
   };
 
+  const openEdit = (user: AdminUser) => {
+    setEditUser(user);
+  };
+
+  const moreItems = (user: AdminUser): MenuProps['items'] => [
+    { key: 'edit', label: '编辑' },
+    { key: 'password', label: '重置密码' },
+    {
+      key: 'toggle',
+      label: user.status === 'active' ? '禁用' : '启用',
+    },
+    { type: 'divider' },
+    {
+      key: 'delete',
+      label: '删除',
+      danger: true,
+      disabled: user.id === me?.id,
+    },
+  ];
+
+  const saveEdit = async () => {
+    if (!editUser) return;
+    const values = await editForm.validateFields();
+    try {
+      await api.patch(`/api/admin/users/${editUser.id}`, values);
+      message.success('已保存');
+      setEditUser(null);
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const values = await deleteForm.validateFields();
+    if (values.confirm_name !== deleteTarget.username) {
+      message.error('输入的用户名不匹配');
+      return;
+    }
+    try {
+      await api.delete(`/api/admin/users/${deleteTarget.id}`);
+      message.success('用户已删除');
+      setDeleteTarget(null);
+      deleteForm.resetFields();
+      await load();
+    } catch (error) {
+      message.error(errorMessage(error));
+    }
+  };
+
   const openAssign = async (user: AdminUser) => {
     setAssignUser(user);
     try {
@@ -210,10 +269,10 @@ export function UsersPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 160,
       fixed: 'right',
       render: (_, user) => (
-        <Space wrap>
+        <Space>
           <Button
             size="small"
             aria-label={`分配智能体：${user.username}`}
@@ -221,27 +280,25 @@ export function UsersPage() {
           >
             分配智能体
           </Button>
-          <Button
-            size="small"
-            aria-label={`重置密码：${user.username}`}
-            onClick={() => setPasswordUser(user)}
-          >
-            重置密码
-          </Button>
-          <Popconfirm
-            title={
-              user.status === 'active' ? '确认禁用该用户？' : '确认启用该用户？'
-            }
-            onConfirm={() => toggleStatus(user)}
+          <Dropdown
+            menu={{
+              items: moreItems(user),
+              onClick: ({ key }) => {
+                if (key === 'edit') openEdit(user);
+                else if (key === 'password') setPasswordUser(user);
+                else if (key === 'toggle') void toggleStatus(user);
+                else if (key === 'delete') {
+                  setDeleteTarget(user);
+                }
+              },
+            }}
           >
             <Button
               size="small"
-              danger={user.status === 'active'}
-              aria-label={`${user.status === 'active' ? '禁用' : '启用'}用户：${user.username}`}
-            >
-              {user.status === 'active' ? '禁用' : '启用'}
-            </Button>
-          </Popconfirm>
+              icon={<MoreOutlined />}
+              aria-label={`更多操作：${user.username}`}
+            />
+          </Dropdown>
         </Space>
       ),
     },
@@ -397,6 +454,75 @@ export function UsersPage() {
           render={(item) => item.title ?? ''}
           listStyle={{ width: 300, height: 360 }}
         />
+      </Modal>
+
+      <Modal
+        title={`编辑用户：${editUser?.username ?? ''}`}
+        open={editUser !== null}
+        onOk={() => void saveEdit()}
+        onCancel={() => setEditUser(null)}
+        destroyOnClose
+        afterOpenChange={(open) => {
+          if (open && editUser) {
+            editForm.setFieldsValue({
+              display_name: editUser.display_name,
+              role: editUser.role,
+              status: editUser.status,
+            });
+          }
+        }}
+      >
+        <Form form={editForm} layout="vertical">
+          <Form.Item name="display_name" label="显示名">
+            <Input />
+          </Form.Item>
+          <Form.Item name="role" label="角色">
+            <Select
+              options={[
+                { value: 'user', label: 'user' },
+                { value: 'admin', label: 'admin' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="status" label="状态">
+            <Select
+              options={[
+                { value: 'active', label: '启用' },
+                { value: 'disabled', label: '禁用' },
+              ]}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={`删除用户：${deleteTarget?.username ?? ''}`}
+        open={deleteTarget !== null}
+        okText="删除"
+        okButtonProps={{ danger: true }}
+        onOk={() => void confirmDelete()}
+        onCancel={() => setDeleteTarget(null)}
+        destroyOnClose
+        afterOpenChange={(open) => {
+          if (open) deleteForm.resetFields();
+        }}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          message="删除不可恢复"
+          description="该用户的智能体分配、会话、空间与轨迹会一并删除。"
+          style={{ marginBottom: 12 }}
+        />
+        <Form form={deleteForm} layout="vertical">
+          <Form.Item
+            name="confirm_name"
+            label={`输入用户名 ${deleteTarget?.username ?? ''} 确认`}
+            rules={[{ required: true, message: '请输入用户名' }]}
+          >
+            <Input autoComplete="off" />
+          </Form.Item>
+        </Form>
       </Modal>
     </div>
   );
