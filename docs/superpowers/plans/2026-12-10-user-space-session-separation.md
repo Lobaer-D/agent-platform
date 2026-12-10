@@ -1073,7 +1073,7 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from '@/components/ui/empty';
-import { SidebarProvider } from '@/components/ui/sidebar';
+import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import { AudioProvider } from '@/context/AudioContext';
 import { useAgents } from '@/hooks/useAgents';
 import { useSessionActions } from '@/hooks/useSessionActions';
@@ -1097,6 +1097,7 @@ const SpacesPageInner = () => {
 		sessionId?: string;
 	}>();
 	const { t } = useTranslation();
+	const { setOpenMobile } = useSidebar();
 	const { agents } = useAgents();
 	const {
 		sessions,
@@ -1216,6 +1217,9 @@ const SpacesPageInner = () => {
 			const res = await createPlatformSession(urlAgentId, urlSpaceId);
 			await Promise.all([refetchSessions(), refetchSpaces()]);
 			navigate(`/spaces/${urlAgentId}/${urlSpaceId}/${res.session_id}`);
+			// Mobile: the session is now open in the chat area, so get the
+			// offcanvas sidebar out of the way.
+			setOpenMobile(false);
 		} catch (error) {
 			console.error(error);
 		}
@@ -1282,9 +1286,10 @@ const SpacesPageInner = () => {
 				onCreateSession={() => void handleCreateSession()}
 				onRenameSpace={setRenameSpaceTarget}
 				onDeleteSpace={setDeleteSpaceTarget}
-				onOpenSession={(session) =>
-					navigate(`/spaces/${urlAgentId}/${urlSpaceId}/${session.id}`)
-				}
+				onOpenSession={(session) => {
+					navigate(`/spaces/${urlAgentId}/${urlSpaceId}/${session.id}`);
+					setOpenMobile(false);
+				}}
 				onRenameSession={sessionActions.openRename}
 				onDeleteSession={sessionActions.openDelete}
 			/>
