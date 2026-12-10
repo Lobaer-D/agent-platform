@@ -6,7 +6,11 @@ the market, so configuring a new agent never repeats the download or
 upload step.
 """
 
+import asyncio
+import json
+import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import (
@@ -20,14 +24,21 @@ from fastapi import (
 )
 from agentscope.app._service import MCPRenderError, render_mcp
 from agentscope.mcp import MCPClient
+from agentscope.message import ToolResultState
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..security.audit import record_audit
 from ..security.auth import get_current_user, require_admin
 from ..db.engine import get_session
-from ..db.models import MarketMCP, MarketSkill
-from ..agents.presets import archive_format, validate_skill_archive
+from ..db.models import AgentSettings, MarketMCP, MarketSkill
+from ..agents.presets import (
+    AgentPreset,
+    archive_format,
+    load_preset,
+    validate_skill_archive,
+)
 
 router = APIRouter(
     prefix="/api/admin/market",
@@ -56,6 +67,21 @@ class MarketSkillFromHubIn(BaseModel):
     name: str | None = None
     description: str = ""
     version: str | None = None
+
+
+class MarketMCPUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    config: MCPClient | None = None
+
+
+class MarketSkillUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+
+
+class ToolCallIn(BaseModel):
+    arguments: dict = {}
 
 
 def _mcp_out(row: MarketMCP) -> dict:
@@ -110,6 +136,88 @@ def _relative_archive(request: Request, path: Path) -> str:
 def _write_archive(request: Request, fmt: str) -> Path:
     suffix = {"zip": ".zip", "tar": ".tar", "tar.gz": ".tar.gz"}[fmt]
     return _skill_store(request) / f"{uuid.uuid4().hex}{suffix}"
+
+
+_TOOL_CACHE: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+_TOOL_CACHE_TTL = 60.0
+
+
+def _mcp_matches(preset: AgentPreset, market: MarketMCP) -> list:
+    result = []
+    for mcp in preset.mcps:
+        ref = preset.mcp_market_refs.get(mcp.name, "")
+        if ref == market.id or (not ref and mcp.name == market.name):
+            result.append(mcp)
+    return result
+
+
+def _skill_matches(preset: AgentPreset, market: MarketSkill) -> list:
+    result = []
+    for skill in preset.skills:
+        if skill.market_id == market.id or (
+            not skill.market_id and skill.name == market.name
+        ):
+            result.append(skill)
+    return result
+
+
+async def _bound_agents(session: AsyncSession, kind: str, market) -> int:
+    rows = (await session.execute(select(AgentSettings))).scalars().all()
+    count = 0
+    for row in rows:
+        preset = load_preset(row)
+        matched = (
+            _mcp_matches(preset, market)
+            if kind == "mcp"
+            else _skill_matches(preset, market)
+        )
+        if matched:
+            count += 1
+    return count
+
+
+@asynccontextmanager
+async def _mcp_session(config: dict):
+    """Open a request-scoped MCP connection. Tests monkeypatch this."""
+    client = MCPClient.model_validate(config)
+    try:
+        await asyncio.wait_for(client.connect(), timeout=30)
+        yield client
+    finally:
+        try:
+            await client.close(ignore_errors=True)
+        except Exception:
+            pass
+
+
+def _serialize_block(block) -> dict:
+    if hasattr(block, "model_dump"):
+        try:
+            return block.model_dump(mode="json")
+        except Exception:
+            pass
+    return {"type": "text", "text": str(block)}
+
+
+def _tool_out(tool) -> dict:
+    annotations = getattr(tool, "annotations", None)
+    return {
+        "name": tool.name,
+        "description": tool.description or "",
+        "input_schema": tool.input_schema or {},
+        "read_only": bool(
+            getattr(annotations, "read_only_hint", False)
+        ),
+        "enabled": True,
+    }
+
+
+def _content_text(content: list[dict]) -> str:
+    return "\n".join(
+        str(block.get("text", ""))
+        for block in content
+        if block.get("type") == "text"
+    ).strip()
 
 
 # ----------------------------------------------------------------------
@@ -207,6 +315,183 @@ async def remove_market_mcp(
     await session.delete(row)
     await session.commit()
     return {"removed": market_id}
+
+
+@router.get("/mcps/{market_id}")
+async def get_market_mcp(
+    market_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketMCP, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="MCP 不存在")
+    return {
+        "mcp": _mcp_out(row),
+        "bound_agents": await _bound_agents(session, "mcp", row),
+    }
+
+
+@router.put("/mcps/{market_id}")
+async def update_market_mcp(
+    market_id: str,
+    body: MarketMCPUpdate,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketMCP, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="MCP 不存在")
+    name = (body.name if body.name is not None else row.name).strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="MCP 名称不能为空")
+    taken = await session.scalar(
+        select(MarketMCP.id).where(
+            MarketMCP.name == name, MarketMCP.id != row.id
+        )
+    )
+    if taken is not None:
+        raise HTTPException(status_code=409, detail=f"MCP 名称已存在：{name}")
+    config = body.config or MCPClient.model_validate(row.config)
+    config = config.model_copy(update={"name": name})
+    row.name = name
+    if body.description is not None:
+        row.description = body.description
+    row.config = config.model_dump(mode="json")
+    await record_audit(
+        session,
+        user_id=user["id"],
+        username=user["username"],
+        action="market.mcp.update",
+        resource_type="market_mcp",
+        resource_id=row.id,
+        detail={"name": name},
+    )
+    await session.commit()
+    return {
+        "mcp": _mcp_out(row),
+        "bound_agents": await _bound_agents(session, "mcp", row),
+    }
+
+
+@router.get("/mcps/{market_id}/tools")
+async def list_market_mcp_tools(
+    market_id: str,
+    refresh: bool = False,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketMCP, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="MCP 不存在")
+    key = (
+        row.id,
+        row.updated_at.isoformat() if row.updated_at else "",
+    )
+    now = time.monotonic()
+    cached = _TOOL_CACHE.get(key)
+    if cached and not refresh and now - cached[0] < _TOOL_CACHE_TTL:
+        return {"tools": cached[1], "error": None, "cached": True}
+    try:
+        async with _mcp_session(row.config) as client:
+            raw = await asyncio.wait_for(
+                client.list_raw_tools(), timeout=30
+            )
+        tools = [_tool_out(tool) for tool in raw]
+        _TOOL_CACHE[key] = (now, tools)
+        return {"tools": tools, "error": None, "cached": False}
+    except Exception as exc:
+        return {
+            "tools": [],
+            "error": f"{type(exc).__name__}: {exc}",
+            "cached": False,
+        }
+
+
+@router.post("/mcps/{market_id}/tools/{tool_name}/call")
+async def call_market_mcp_tool(
+    market_id: str,
+    tool_name: str,
+    body: ToolCallIn,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketMCP, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="MCP 不存在")
+    if not isinstance(body.arguments, dict):
+        raise HTTPException(status_code=400, detail="参数必须是 JSON 对象")
+    started = time.monotonic()
+    try:
+        async with _mcp_session(row.config) as client:
+            tool = await client.get_tool(tool_name)
+            chunk = await asyncio.wait_for(
+                tool(**body.arguments),
+                timeout=client.execution_timeout or 60,
+            )
+        content = [_serialize_block(block) for block in chunk.content]
+        ok = chunk.state != ToolResultState.ERROR
+        payload = {
+            "ok": ok,
+            "elapsed_ms": int((time.monotonic() - started) * 1000),
+            "content": content,
+            "error": None if ok else (_content_text(content) or "工具返回错误"),
+            "truncated": False,
+        }
+        encoded = json.dumps(payload, ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > 256 * 1024:
+            payload["content"] = [
+                {"type": "text", "text": encoded[: 256 * 1024]}
+            ]
+            payload["truncated"] = True
+        return payload
+    except Exception as exc:
+        return {
+            "ok": False,
+            "elapsed_ms": int((time.monotonic() - started) * 1000),
+            "content": [],
+            "error": f"{type(exc).__name__}: {exc}",
+            "truncated": False,
+        }
+
+
+@router.post("/mcps/{market_id}/sync")
+async def sync_market_mcp(
+    market_id: str,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await session.get(MarketMCP, market_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="MCP 不存在")
+    rows = (await session.execute(select(AgentSettings))).scalars().all()
+    agents = 0
+    updated = 0
+    for settings_row in rows:
+        preset = load_preset(settings_row)
+        matched = _mcp_matches(preset, row)
+        if not matched:
+            continue
+        names = {mcp.name for mcp in matched}
+        preset.mcps = [
+            MCPClient.model_validate({**row.config, "name": mcp.name})
+            if mcp.name in names
+            else mcp
+            for mcp in preset.mcps
+        ]
+        for name in names:
+            preset.mcp_market_refs[name] = row.id
+        settings_row.config = preset.model_dump(mode="json")
+        agents += 1
+        updated += len(names)
+    await record_audit(
+        session,
+        user_id=user["id"],
+        username=user["username"],
+        action="market.mcp.sync",
+        resource_type="market_mcp",
+        resource_id=row.id,
+        detail={"updated_agents": agents, "updated_mcps": updated},
+    )
+    await session.commit()
+    return {"updated_agents": agents, "updated_mcps": updated}
 
 
 # ----------------------------------------------------------------------

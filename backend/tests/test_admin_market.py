@@ -1,7 +1,11 @@
 import io
 import os
 import zipfile
+from contextlib import asynccontextmanager
 
+from agentscope.message import TextBlock, ToolResultState
+
+from agent_platform.api import admin_market
 from tests.test_admin_users import _admin_id, _seed_agent
 from tests.test_auth_api import auth, login
 
@@ -288,3 +292,106 @@ async def test_preset_save_preserves_market_references(client, app):
     ).json()["preset"]
     assert preset["mcp_market_refs"] == {"renamed": mcp_id}
     assert preset["skills"][0]["market_id"] == skill_id
+
+
+class _FakeTool:
+    name = "echo"
+    description = "回显"
+    input_schema = {
+        "type": "object",
+        "properties": {"text": {"type": "string"}},
+        "required": ["text"],
+    }
+    annotations = None
+
+    async def __call__(self, **kwargs):
+        class Chunk:
+            state = ToolResultState.SUCCESS
+            content = [TextBlock(text=kwargs.get("text", ""))]
+
+        return Chunk()
+
+
+class _FakeMCPClient:
+    execution_timeout = 5
+
+    async def list_raw_tools(self):
+        return [_FakeTool()]
+
+    async def get_tool(self, name):
+        assert name == "echo"
+        return _FakeTool()
+
+
+@asynccontextmanager
+async def _fake_session(config):
+    yield _FakeMCPClient()
+
+
+async def test_mcp_detail_edit_tools_and_call(client, app, monkeypatch):
+    monkeypatch.setattr(admin_market, "_mcp_session", _fake_session)
+    token = await login(client)
+    created = await client.post(
+        "/api/admin/market/mcps",
+        headers=auth(token),
+        json=_mcp_payload(),
+    )
+    market_id = created.json()["mcp"]["id"]
+
+    detail = await client.get(
+        f"/api/admin/market/mcps/{market_id}", headers=auth(token)
+    )
+    assert detail.status_code == 200
+    assert detail.json()["mcp"]["name"] == "filesystem"
+
+    tools = await client.get(
+        f"/api/admin/market/mcps/{market_id}/tools", headers=auth(token)
+    )
+    assert tools.json()["error"] is None
+    assert tools.json()["tools"][0]["name"] == "echo"
+
+    called = await client.post(
+        f"/api/admin/market/mcps/{market_id}/tools/echo/call",
+        headers=auth(token),
+        json={"arguments": {"text": "hello"}},
+    )
+    assert called.json()["ok"] is True
+    assert called.json()["content"][0]["text"] == "hello"
+
+    edited = await client.put(
+        f"/api/admin/market/mcps/{market_id}",
+        headers=auth(token),
+        json={"name": "filesystem2", "description": "新描述"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["mcp"]["name"] == "filesystem2"
+    assert edited.json()["mcp"]["config"]["name"] == "filesystem2"
+
+
+async def test_mcp_sync_updates_bound_agents(client, app):
+    token = await login(client)
+    admin_id = await _admin_id(app)
+    agent_id = await _seed_agent(app, admin_id, "Writer")
+    created = await client.post(
+        "/api/admin/market/mcps",
+        headers=auth(token),
+        json=_mcp_payload(),
+    )
+    market_id = created.json()["mcp"]["id"]
+    await client.post(
+        f"/api/admin/agents/{agent_id}/mcps/from-market?owner_id={admin_id}",
+        headers=auth(token),
+        json={"market_id": market_id},
+    )
+    await client.put(
+        f"/api/admin/market/mcps/{market_id}",
+        headers=auth(token),
+        json={"description": "updated"},
+    )
+
+    synced = await client.post(
+        f"/api/admin/market/mcps/{market_id}/sync", headers=auth(token)
+    )
+    assert synced.status_code == 200
+    assert synced.json()["updated_agents"] == 1
+    assert synced.json()["updated_mcps"] == 1
