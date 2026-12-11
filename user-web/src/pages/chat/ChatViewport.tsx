@@ -544,12 +544,19 @@ export function ChatViewport({ agentId, sessionId, onSessionsChanged }: ChatView
 	// working tree, and it is why nothing polls for git status. Watching
 	// `phase` rather than the REPLY_END event also covers the interrupt
 	// timeout, which reaches idle without one.
+	//
+	// The same moment stamps the session's `updated_at`, so refresh the
+	// list too: `useSessions` orders by last activity, and the session
+	// just spoken in should move back to the top.
 	const prevPhaseRef = useRef(phase);
 	useEffect(() => {
 		const wasRunning = prevPhaseRef.current !== 'idle';
 		prevPhaseRef.current = phase;
-		if (wasRunning && phase === 'idle') void refetchWorkspaceStatus();
-	}, [phase, refetchWorkspaceStatus]);
+		if (wasRunning && phase === 'idle') {
+			void refetchWorkspaceStatus();
+			void refetchSessions();
+		}
+	}, [phase, refetchWorkspaceStatus, refetchSessions]);
 
 	// Build the panel descriptors with live data. Rebuilt on every
 	// data change so the dock always renders the latest state — the

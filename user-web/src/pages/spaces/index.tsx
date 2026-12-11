@@ -80,12 +80,13 @@ const SpacesPageInner = () => {
 		navigate(`/spaces/${agent.id}`, { replace: true });
 	}, [agents, urlAgentId, navigate]);
 
-	// Sessions that belong to the selected space, newest first.
+	// Sessions that belong to the selected space, already ordered by
+	// last activity by `useSessions`.
 	const spaceSessions = useMemo(() => {
 		if (!urlSpaceId) return [];
-		return sessions
-			.filter((view) => view.session.config.workspace_id === urlSpaceId)
-			.sort((a, b) => b.session.updated_at.localeCompare(a.session.updated_at));
+		return sessions.filter(
+			(view) => view.session.config.workspace_id === urlSpaceId,
+		);
 	}, [sessions, urlSpaceId]);
 
 	// Redirect: the space in the URL no longer exists for this agent.

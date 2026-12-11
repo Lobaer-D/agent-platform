@@ -55,7 +55,7 @@ export function SessionGroup({
 								session={view.session}
 								active={activeSessionId === view.session.id}
 								showSourceIcon={showSourceIcons}
-								badgeText={formatBeijing(view.session.created_at, badgePattern)}
+								badgeText={formatBeijing(view.session.updated_at, badgePattern)}
 								onOpen={() => onOpenSession(view.session)}
 								onRename={() => onRenameSession(view.session)}
 								onDelete={() => onDeleteSession(view.session)}

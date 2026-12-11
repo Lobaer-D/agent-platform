@@ -11,10 +11,26 @@ const NO_SESSIONS: SessionView[] = [];
 const SESSIONS_KEY = ['sessions'];
 
 /**
- * Manages session views for a given agent.
+ * Newest activity first.
+ *
+ * The backend lists sessions in creation order; the sidebar is more
+ * useful ordered by when a session was last touched, so continuing an
+ * old conversation lifts it back to the top. Ties fall back to creation
+ * order and then id, keeping the order stable across refetches.
+ */
+function byRecentActivity(a: SessionView, b: SessionView): number {
+	const updated = b.session.updated_at.localeCompare(a.session.updated_at);
+	if (updated !== 0) return updated;
+	const created = b.session.created_at.localeCompare(a.session.created_at);
+	return created !== 0 ? created : b.session.id.localeCompare(a.session.id);
+}
+
+/**
+ * Manages session views for a given agent, ordered by last activity
+ * (newest first).
  *
  * Each entry is a `SessionView` (record + is_running + optional team
- * detail) — the same shape the backend returns.
+ * detail) — the same shape the backend returns, only reordered.
  *
  * Backed by the shared query cache, keyed on `agentId`. The chat page
  * mounts this hook twice — once for the outer sidebar's list, once
@@ -39,7 +55,10 @@ export function useSessions(agentId: string | null) {
 		refetch: runRefetch,
 	} = useQuery({
 		queryKey: [...SESSIONS_KEY, agentId],
-		queryFn: () => sessionApi.list(agentId as string).then((res) => res.sessions),
+		queryFn: () =>
+			sessionApi
+				.list(agentId as string)
+				.then((res) => [...res.sessions].sort(byRecentActivity)),
 		enabled: agentId !== null,
 		// This list carries `is_running` and team membership, both of
 		// which move underneath the page. Sharing one copy between the

@@ -222,7 +222,7 @@ export function SpaceSidebar({
 													active={activeSessionId === view.session.id}
 													showSourceIcon={showSourceIcons}
 													badgeText={formatBeijing(
-														view.session.created_at,
+														view.session.updated_at,
 														'HH:mm',
 													)}
 													onOpen={() => onOpenSession(view.session)}
