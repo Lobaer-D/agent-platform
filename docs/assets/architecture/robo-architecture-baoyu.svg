@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" role="img" aria-labelledby="robo-title robo-desc">
+  <title id="robo-title">RoBo 平台架构</title>
+  <desc id="robo-desc">管理端与用户端经 nginx 反向代理访问 FastAPI 后端，后端调用模型服务与 OpenSandbox，并读写 PostgreSQL、Redis 与 Qdrant。</desc>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap');
+    text { font-family: 'JetBrains Mono', 'Noto Sans SC', 'Microsoft YaHei', monospace; }
+    .title { font-size: 18px; font-weight: 700; fill: #f8fafc; }
+    .subtitle { font-size: 10px; font-weight: 400; fill: #94a3b8; }
+    .name { font-size: 12px; font-weight: 600; fill: #f8fafc; }
+    .name-lg { font-size: 13px; font-weight: 600; fill: #f8fafc; }
+    .sub { font-size: 9px; font-weight: 400; fill: #94a3b8; }
+    .tag { font-size: 7px; font-weight: 600; fill: #cbd5e1; letter-spacing: 0.08em; }
+    .label { font-size: 8px; font-weight: 500; fill: #cbd5e1; }
+    .region { font-size: 9px; font-weight: 600; }
+    .legend { font-size: 9px; font-weight: 400; fill: #94a3b8; }
+    .legend-head { font-size: 9px; font-weight: 600; fill: #64748b; letter-spacing: 0.14em; }
+  </style>
+
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+    </pattern>
+    <marker id="arrow-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee"/>
+    </marker>
+    <marker id="arrow-violet" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#a78bfa"/>
+    </marker>
+    <marker id="arrow-orange" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#fb923c"/>
+    </marker>
+  </defs>
+
+  <!-- 1. Background -->
+  <rect width="100%" height="100%" fill="#0f172a"/>
+  <rect width="100%" height="100%" fill="url(#grid)"/>
+
+  <!-- 2. Region boundaries -->
+  <rect x="140" y="210" width="1120" height="140" rx="12" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+  <text x="152" y="228" class="region" fill="#fbbf24">接入层 · nginx 同源反向代理</text>
+
+  <rect x="300" y="590" width="800" height="150" rx="12" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+  <text x="312" y="608" class="region" fill="#fbbf24">数据层 · 持久化与缓存</text>
+
+  <!-- 3. Arrows (behind boxes) -->
+  <!-- Browsers -> admin-web -->
+  <path d="M 650,164 V 196 Q 650,204 642,204 H 408 Q 400,204 400,212 V 250"
+        fill="none" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+  <!-- Browsers -> user-web -->
+  <path d="M 750,164 V 196 Q 750,204 758,204 H 992 Q 1000,204 1000,212 V 250"
+        fill="none" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+  <!-- admin-web -> backend -->
+  <path d="M 400,314 V 356 Q 400,364 408,364 H 612 Q 620,364 620,372 V 420"
+        fill="none" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+  <!-- user-web -> backend -->
+  <path d="M 1000,314 V 356 Q 1000,364 992,364 H 788 Q 780,364 780,372 V 420"
+        fill="none" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+  <!-- backend -> OpenSandbox -->
+  <line x1="540" y1="470" x2="360" y2="470" stroke="#fb923c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <!-- backend -> LLM -->
+  <line x1="860" y1="470" x2="1040" y2="470" stroke="#fb923c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <!-- backend -> PostgreSQL -->
+  <path d="M 620,520 V 562 Q 620,570 612,570 H 468 Q 460,570 460,578 V 630"
+        fill="none" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrow-violet)"/>
+  <!-- backend -> Redis -->
+  <line x1="700" y1="520" x2="700" y2="630" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrow-violet)"/>
+  <!-- backend -> Qdrant -->
+  <path d="M 780,520 V 562 Q 780,570 788,570 H 932 Q 940,570 940,578 V 630"
+        fill="none" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrow-violet)"/>
+
+  <!-- Arrow labels -->
+  <rect x="505" y="184" width="40" height="14" rx="2" fill="#0f172a"/>
+  <text x="525" y="194" class="label" text-anchor="middle">HTTPS</text>
+  <rect x="855" y="184" width="40" height="14" rx="2" fill="#0f172a"/>
+  <text x="875" y="194" class="label" text-anchor="middle">HTTPS</text>
+
+  <rect x="485" y="344" width="50" height="14" rx="2" fill="#0f172a"/>
+  <text x="510" y="354" class="label" text-anchor="middle">REST</text>
+  <rect x="865" y="344" width="50" height="14" rx="2" fill="#0f172a"/>
+  <text x="890" y="354" class="label" text-anchor="middle">SSE</text>
+
+  <rect x="420" y="450" width="60" height="14" rx="2" fill="#0f172a"/>
+  <text x="450" y="460" class="label" text-anchor="middle">沙箱执行</text>
+  <rect x="915" y="450" width="70" height="14" rx="2" fill="#0f172a"/>
+  <text x="950" y="460" class="label" text-anchor="middle">模型调用</text>
+
+  <rect x="515" y="550" width="40" height="14" rx="2" fill="#0f172a"/>
+  <text x="535" y="560" class="label" text-anchor="middle">SQL</text>
+  <rect x="708" y="565" width="56" height="14" rx="2" fill="#0f172a"/>
+  <text x="736" y="575" class="label" text-anchor="middle">会话/缓存</text>
+  <rect x="830" y="550" width="60" height="14" rx="2" fill="#0f172a"/>
+  <text x="860" y="560" class="label" text-anchor="middle">向量检索</text>
+
+  <!-- 4-6. Components (mask + styled box + text) -->
+  <!-- Browsers -->
+  <rect x="600" y="100" width="200" height="64" rx="6" fill="#0f172a"/>
+  <rect x="600" y="100" width="200" height="64" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+  <rect x="608" y="108" width="36" height="12" rx="2" fill="none" stroke="rgba(34,211,238,0.5)" stroke-width="0.8"/>
+  <text x="626" y="117" class="tag" text-anchor="middle">USER</text>
+  <text x="700" y="132" class="name" text-anchor="middle">浏览器</text>
+  <text x="700" y="148" class="sub" text-anchor="middle">admin · user</text>
+
+  <!-- admin-web -->
+  <rect x="280" y="250" width="240" height="64" rx="6" fill="#0f172a"/>
+  <rect x="280" y="250" width="240" height="64" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+  <rect x="288" y="258" width="40" height="12" rx="2" fill="none" stroke="rgba(34,211,238,0.5)" stroke-width="0.8"/>
+  <text x="308" y="267" class="tag" text-anchor="middle">ADMIN</text>
+  <text x="400" y="282" class="name" text-anchor="middle">管理端</text>
+  <text x="400" y="298" class="sub" text-anchor="middle">React 19 · Ant Design · :8080</text>
+
+  <!-- user-web -->
+  <rect x="880" y="250" width="240" height="64" rx="6" fill="#0f172a"/>
+  <rect x="880" y="250" width="240" height="64" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+  <rect x="888" y="258" width="36" height="12" rx="2" fill="none" stroke="rgba(34,211,238,0.5)" stroke-width="0.8"/>
+  <text x="906" y="267" class="tag" text-anchor="middle">USER</text>
+  <text x="1000" y="282" class="name" text-anchor="middle">用户端</text>
+  <text x="1000" y="298" class="sub" text-anchor="middle">React 19 · shadcn/ui · :8081</text>
+
+  <!-- Backend -->
+  <rect x="540" y="420" width="320" height="100" rx="6" fill="#0f172a"/>
+  <rect x="540" y="420" width="320" height="100" rx="6" fill="rgba(6,78,59,0.45)" stroke="#34d399" stroke-width="1.8"/>
+  <rect x="548" y="428" width="40" height="12" rx="2" fill="none" stroke="rgba(52,211,153,0.55)" stroke-width="0.8"/>
+  <text x="568" y="437" class="tag" text-anchor="middle">CORE</text>
+  <text x="700" y="462" class="name-lg" text-anchor="middle">FastAPI 后端</text>
+  <text x="700" y="480" class="sub" text-anchor="middle">AgentScope 2.0 · JWT · platform API</text>
+  <text x="700" y="496" class="sub" text-anchor="middle">sessions · tools · workspaces</text>
+
+  <!-- OpenSandbox -->
+  <rect x="140" y="430" width="220" height="80" rx="6" fill="#0f172a"/>
+  <rect x="140" y="430" width="220" height="80" rx="6" fill="rgba(120,53,15,0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+  <rect x="148" y="438" width="28" height="12" rx="2" fill="none" stroke="rgba(251,191,36,0.5)" stroke-width="0.8"/>
+  <text x="162" y="447" class="tag" text-anchor="middle">SBX</text>
+  <text x="250" y="470" class="name" text-anchor="middle">OpenSandbox</text>
+  <text x="250" y="488" class="sub" text-anchor="middle">sandbox · optional</text>
+  <text x="250" y="502" class="sub" text-anchor="middle">Docker socket</text>
+
+  <!-- LLM -->
+  <rect x="1040" y="430" width="220" height="80" rx="6" fill="#0f172a"/>
+  <rect x="1040" y="430" width="220" height="80" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+  <rect x="1048" y="438" width="28" height="12" rx="2" fill="none" stroke="rgba(148,163,184,0.5)" stroke-width="0.8"/>
+  <text x="1062" y="447" class="tag" text-anchor="middle">LLM</text>
+  <text x="1150" y="470" class="name" text-anchor="middle">模型服务</text>
+  <text x="1150" y="488" class="sub" text-anchor="middle">OpenAI · DashScope</text>
+  <text x="1150" y="502" class="sub" text-anchor="middle">external API</text>
+
+  <!-- PostgreSQL -->
+  <rect x="360" y="630" width="200" height="70" rx="6" fill="#0f172a"/>
+  <rect x="360" y="630" width="200" height="70" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+  <rect x="368" y="638" width="24" height="12" rx="2" fill="none" stroke="rgba(167,139,250,0.5)" stroke-width="0.8"/>
+  <text x="380" y="647" class="tag" text-anchor="middle">DB</text>
+  <text x="460" y="668" class="name" text-anchor="middle">PostgreSQL 16</text>
+  <text x="460" y="684" class="sub" text-anchor="middle">platform · sessions</text>
+
+  <!-- Redis -->
+  <rect x="600" y="630" width="200" height="70" rx="6" fill="#0f172a"/>
+  <rect x="600" y="630" width="200" height="70" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+  <rect x="608" y="638" width="24" height="12" rx="2" fill="none" stroke="rgba(167,139,250,0.5)" stroke-width="0.8"/>
+  <text x="620" y="647" class="tag" text-anchor="middle">DB</text>
+  <text x="700" y="668" class="name" text-anchor="middle">Redis 7</text>
+  <text x="700" y="684" class="sub" text-anchor="middle">bus · state</text>
+
+  <!-- Qdrant -->
+  <rect x="840" y="630" width="200" height="70" rx="6" fill="#0f172a"/>
+  <rect x="840" y="630" width="200" height="70" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+  <rect x="848" y="638" width="28" height="12" rx="2" fill="none" stroke="rgba(167,139,250,0.5)" stroke-width="0.8"/>
+  <text x="862" y="647" class="tag" text-anchor="middle">VEC</text>
+  <text x="940" y="668" class="name" text-anchor="middle">Qdrant</text>
+  <text x="940" y="684" class="sub" text-anchor="middle">vectors · /app/data</text>
+
+  <!-- 7. Legend -->
+  <line x1="30" y1="790" x2="1370" y2="790" stroke="#1e293b" stroke-width="1"/>
+  <text x="30" y="812" class="legend-head">LEGEND</text>
+
+  <rect x="30" y="828" width="16" height="12" rx="2" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="54" y="838" class="legend">前端 / 接入</text>
+  <rect x="180" y="828" width="16" height="12" rx="2" fill="rgba(6,78,59,0.45)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="204" y="838" class="legend">后端 / 运行时</text>
+  <rect x="340" y="828" width="16" height="12" rx="2" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="364" y="838" class="legend">数据 / 存储</text>
+  <rect x="490" y="828" width="16" height="12" rx="2" fill="rgba(120,53,15,0.3)" stroke="#fbbf24" stroke-width="1.2"/>
+  <text x="514" y="838" class="legend">基础设施</text>
+  <rect x="630" y="828" width="16" height="12" rx="2" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="654" y="838" class="legend">外部服务</text>
+
+  <line x1="780" y1="834" x2="808" y2="834" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+  <text x="816" y="838" class="legend">请求流</text>
+  <line x1="900" y1="834" x2="928" y2="834" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrow-violet)"/>
+  <text x="936" y="838" class="legend">数据流</text>
+  <line x1="1020" y1="834" x2="1048" y2="834" stroke="#fb923c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <text x="1056" y="838" class="legend">外部调用</text>
+
+  <!-- 8. Title block -->
+  <text x="30" y="48" class="title">RoBo 平台架构</text>
+  <text x="30" y="68" class="subtitle">AgentScope 2.0 · 企业内部智能体平台</text>
+</svg>
