@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from fastapi import FastAPI
 from fastapi.middleware import Middleware
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -63,6 +64,50 @@ class SPAStaticFiles(StaticFiles):
             if exc.status_code == 404:
                 return await super().get_response("index.html", scope)
             raise
+
+
+#: Endpoints the auth middleware lets through without a token. Swagger UI
+#: should not ask for one on these operations either.
+_OPENAPI_PUBLIC_PATHS = ("/health", "/api/auth/login")
+
+
+def _install_openapi_security(app: FastAPI) -> None:
+    """Declare the JWT bearer scheme so /docs can send a token.
+
+    Authentication is enforced by ``AuthMiddleware`` rather than route
+    dependencies, so FastAPI cannot infer it from the routes. Adding the
+    scheme to the generated OpenAPI document gives Swagger UI an
+    ``Authorize`` button; the middleware still performs the real check.
+    """
+    default_openapi = app.openapi
+
+    def custom_openapi() -> dict:
+        if app.openapi_schema:
+            return app.openapi_schema
+        schema = default_openapi()
+        components = schema.setdefault("components", {})
+        components.setdefault("securitySchemes", {})["HTTPBearer"] = {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT",
+            "description": (
+                "先调用 POST /api/auth/login 获取 access_token，"
+                "再点击 Authorize 填入。"
+            ),
+        }
+        schema["security"] = [{"HTTPBearer": []}]
+        # Public operations keep working without a token; drop the global
+        # requirement so Swagger UI does not send (or demand) one there.
+        for path in _OPENAPI_PUBLIC_PATHS:
+            for operation in schema.get("paths", {}).get(path, {}).values():
+                if isinstance(operation, dict):
+                    operation["security"] = []
+        app.openapi_schema = schema
+        return schema
+
+    app.openapi = custom_openapi  # type: ignore[method-assign]
+    # Discard any document generated before the override was installed.
+    app.openapi_schema = None
 
 
 def _create_bus(settings: Settings):
@@ -291,6 +336,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(user_agents_router)
     app.include_router(spaces_router)
     app.include_router(workspace_root_router)
+
+    _install_openapi_security(app)
 
     admin_dist = Path(settings.admin_web_dist)
     user_dist = Path(settings.user_web_dist)
