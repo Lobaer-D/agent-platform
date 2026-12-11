@@ -8,6 +8,12 @@
 
 <sub>**Just RoBo it.**</sub>
 
+<p>
+  <img src="docs/assets/brand/mascot/svg/robo-mascot-idle.svg" alt="小卜·待机" width="48" height="54" />
+  <img src="docs/assets/brand/mascot/svg/robo-mascot-wave.svg" alt="小卜·招手" width="48" height="54" />
+  <img src="docs/assets/brand/mascot/svg/robo-mascot-happy.svg" alt="小卜·开心" width="48" height="54" />
+</p>
+
 <img src="docs/assets/brand/robo-hero.png" alt="RoBo 官网首屏" width="100%" />
 
 </div>
@@ -33,6 +39,7 @@ RoBo 是基于 AgentScope 2.0 的企业内部智能体平台骨架。
 | 英文 slogan | Just RoBo it |
 | 品牌色 | 珊瑚红 `#FF5C46`（深色界面用 `#FF6A56`） |
 | 图标 | 萝卜造型的 R 字标，见 `docs/assets/brand/` |
+| 吉祥物 | 像素小卜（16 × 18 网格，14 个动作，透明背景） |
 
 品牌文案（用户端已接入）：
 
@@ -44,9 +51,24 @@ RoBo 是基于 AgentScope 2.0 的企业内部智能体平台骨架。
 | 报错 | 这个萝卜卡住了，再一下？ |
 | 首次引导 | 萝卜一下，剩下的交给它。 |
 
+### 小卜
+
+像素吉祥物「小卜」：16 × 18 网格，珊瑚色身体、深描边、亮绿叶。录屏、品牌页和文档里都能见到它。
+
+| 待机 | 看左 | 走路 | 跳跃 | 开心 | 睡觉 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/assets/brand/mascot/svg/robo-mascot-idle.svg" alt="小卜·待机" width="64" height="72" /> | <img src="docs/assets/brand/mascot/svg/robo-mascot-look-left.svg" alt="小卜·看左" width="64" height="72" /> | <img src="docs/assets/brand/mascot/svg/robo-mascot-walk-a.svg" alt="小卜·走路" width="64" height="72" /> | <img src="docs/assets/brand/mascot/svg/robo-mascot-jump.svg" alt="小卜·跳跃" width="64" height="72" /> | <img src="docs/assets/brand/mascot/svg/robo-mascot-happy.svg" alt="小卜·开心" width="64" height="72" /> | <img src="docs/assets/brand/mascot/svg/robo-mascot-sleep.svg" alt="小卜·睡觉" width="64" height="72" /> |
+
+共 14 个动作：站立、眨眼、看左 / 右 / 上 / 下、惊讶、开心、招手、走路两帧、跳跃、坐下、睡觉。PNG 为 256 × 288 透明背景，SVG 可无损缩放。
+
+- 素材：[`docs/assets/brand/mascot/`](docs/assets/brand/mascot/)
+- 动作总表：[`robo-mascot-sheet.png`](docs/assets/brand/mascot/robo-mascot-sheet.png)
+- 动效预览：[`preview.html`](docs/assets/brand/mascot/preview.html)
+
 素材位置：
 
 - `docs/assets/brand/`：README 与文档用图（字标、图标、首屏效果图）
+- `docs/assets/brand/mascot/`：像素吉祥物「小卜」的 14 个动作（透明 PNG + SVG）
 - `user-web/public/brand/`：用户端图标与字标（SVG + 多尺寸 PNG）
 - `admin-web/public/brand/`：管理端图标与字标
 

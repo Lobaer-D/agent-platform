@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoBo 小卜 · 像素动作表</title>
+<style>
+  :root { --ink:#241a18; --body:#ff5c46; --paper:#f7f5f2; --muted:#8d837f; }
+  * { box-sizing:border-box }
+  body { margin:0; padding:48px clamp(20px,5vw,64px) 72px; background:var(--paper); color:var(--ink);
+         font:15px/1.6 "Noto Sans SC","Microsoft YaHei",system-ui,sans-serif }
+  h1 { margin:0 0 6px; font-size:28px; letter-spacing:-.01em }
+  h2 { margin:44px 0 14px; font-size:18px }
+  p.lede { margin:0; color:#5c514d }
+  .meta { margin-top:10px; color:var(--muted); font-size:13px }
+  .sws { display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:18px; font-size:13px; color:#5c514d }
+  .sw { display:inline-flex; align-items:center; gap:6px }
+  .sw i { width:14px; height:14px; border-radius:3px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12) }
+  .sw code { font-family:ui-monospace,monospace; color:var(--muted) }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:16px }
+  .card { margin:0; background:#fff; border:1px solid #e7e1da; border-radius:14px; padding:12px 12px 10px; text-align:center }
+  .stage { display:grid; place-items:center; height:160px; border-radius:9px;
+           background:repeating-conic-gradient(#eee9e2 0 25%, #f8f6f2 0 50%) 0 0/16px 16px }
+  .stage img { image-rendering:pixelated; width:128px; height:144px }
+  figcaption { display:flex; align-items:baseline; justify-content:center; gap:7px; margin-top:9px; font-size:13px }
+  figcaption b { font-family:ui-monospace,monospace; font-weight:600 }
+  figcaption span { color:var(--muted) }
+  .links { margin-top:2px; font-size:11px; letter-spacing:.04em }
+  .links a { color:var(--muted); text-decoration:none; margin:0 5px }
+  .links a:hover { color:var(--body) }
+  .demos { display:flex; flex-wrap:wrap; gap:18px }
+  .demo { background:#fff; border:1px solid #e7e1da; border-radius:14px; padding:14px 18px 10px; text-align:center }
+  .demo .box { position:relative; width:128px; height:144px; margin:0 auto }
+  .demo img { position:absolute; inset:0; width:128px; height:144px; image-rendering:pixelated }
+  .demo .cap { font-size:12px; color:var(--muted); margin-top:6px }
+  .blink img:nth-child(1){ animation:blinkA 3.4s steps(1) infinite }
+  .blink img:nth-child(2){ animation:blinkB 3.4s steps(1) infinite }
+  @keyframes blinkA { 0%,94%,100%{opacity:1} 95%,97%{opacity:0} }
+  @keyframes blinkB { 0%,94%,100%{opacity:0} 95%,97%{opacity:1} }
+  .walk img:nth-child(1){ animation:wA .24s steps(1) infinite }
+  .walk img:nth-child(2){ animation:wB .24s steps(1) infinite }
+  @keyframes wA { 0%,49.9%{opacity:1} 50%,100%{opacity:0} }
+  @keyframes wB { 0%,49.9%{opacity:0} 50%,100%{opacity:1} }
+  .jump img { animation:jump 1.6s ease-in-out infinite }
+  @keyframes jump { 0%,100%{transform:translateY(0)} 12%{transform:translateY(4%) scale(1.06,.94)}
+                    38%,58%{transform:translateY(-16%)} 76%{transform:translateY(0) scale(1.08,.92)} }
+  .wave img { animation:wave 2.2s ease-in-out infinite; transform-origin:50% 80% }
+  @keyframes wave { 0%,100%{transform:rotate(0)} 25%{transform:rotate(-3deg)} 55%{transform:rotate(3deg)} }
+  .dark { background:#1b1210; border-color:#332622; color:#f4efe9 }
+  .dark .stage { background:repeating-conic-gradient(#2a1d19 0 25%, #1b1210 0 50%) 0 0/16px 16px }
+  pre { background:#241a18; color:#f4efe9; padding:16px 18px; border-radius:12px; overflow:auto; font-size:13px; line-height:1.55 }
+  pre .c { color:#9a8d87 }
+  .note { color:#5c514d; font-size:13px }
+  .row-dark { display:flex; flex-wrap:wrap; gap:22px; align-items:flex-end; margin-top:8px; padding:22px 24px; border-radius:14px; background:#1b1210 }
+  .row-dark img { image-rendering:pixelated; width:96px; height:108px }
+  .row-dark figure { margin:0; text-align:center; color:#cfc5bd; font-size:11px }
+  footer { margin-top:48px; color:var(--muted); font-size:12px }
+</style>
+<h1>RoBo 小卜 · 像素动作表</h1>
+<p class="lede">16 × 18 像素网格，珊瑚色身体、深描边、亮绿叶。所有 PNG 均为透明背景（256 × 288，16 倍整数放大，最近邻）。</p>
+<div class="meta">动作 14 个 · SVG 为矢量像素方块，可直接缩放到任意尺寸 · 文件名 <code>robo-mascot-&lt;pose&gt;</code></div>
+<div class="sws">
+      <span class="sw"><i style="background:#ff5c46"></i>body <code>#ff5c46</code></span>
+      <span class="sw"><i style="background:#d9442f"></i>bodyDark <code>#d9442f</code></span>
+      <span class="sw"><i style="background:#241a18"></i>outline <code>#241a18</code></span>
+      <span class="sw"><i style="background:#241a18"></i>eye <code>#241a18</code></span>
+      <span class="sw"><i style="background:#74d18a"></i>leaf <code>#74d18a</code></span>
+      <span class="sw"><i style="background:#3fa85f"></i>leafDark <code>#3fa85f</code></span>
+      <span class="sw"><i style="background:#ff9a88"></i>cheek <code>#ff9a88</code></span>
+      <span class="sw"><i style="background:#ffb3a3"></i>highlight <code>#ffb3a3</code></span>
+</div>
+
+<h2>动作</h2>
+<div class="grid">
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-idle.png" alt="小卜 站立 / 待机" width="128" height="144"></div>
+        <figcaption><b>idle</b><span>站立 / 待机</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-idle.png">PNG</a><a href="svg/robo-mascot-idle.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-blink.png" alt="小卜 眨眼" width="128" height="144"></div>
+        <figcaption><b>blink</b><span>眨眼</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-blink.png">PNG</a><a href="svg/robo-mascot-blink.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-look-left.png" alt="小卜 看左" width="128" height="144"></div>
+        <figcaption><b>look-left</b><span>看左</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-look-left.png">PNG</a><a href="svg/robo-mascot-look-left.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-look-right.png" alt="小卜 看右" width="128" height="144"></div>
+        <figcaption><b>look-right</b><span>看右</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-look-right.png">PNG</a><a href="svg/robo-mascot-look-right.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-look-up.png" alt="小卜 看上" width="128" height="144"></div>
+        <figcaption><b>look-up</b><span>看上</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-look-up.png">PNG</a><a href="svg/robo-mascot-look-up.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-look-down.png" alt="小卜 看下" width="128" height="144"></div>
+        <figcaption><b>look-down</b><span>看下</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-look-down.png">PNG</a><a href="svg/robo-mascot-look-down.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-surprised.png" alt="小卜 惊讶" width="128" height="144"></div>
+        <figcaption><b>surprised</b><span>惊讶</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-surprised.png">PNG</a><a href="svg/robo-mascot-surprised.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-happy.png" alt="小卜 开心" width="128" height="144"></div>
+        <figcaption><b>happy</b><span>开心</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-happy.png">PNG</a><a href="svg/robo-mascot-happy.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-wave.png" alt="小卜 招手" width="128" height="144"></div>
+        <figcaption><b>wave</b><span>招手</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-wave.png">PNG</a><a href="svg/robo-mascot-wave.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-walk-a.png" alt="小卜 走路 A" width="128" height="144"></div>
+        <figcaption><b>walk-a</b><span>走路 A</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-walk-a.png">PNG</a><a href="svg/robo-mascot-walk-a.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-walk-b.png" alt="小卜 走路 B" width="128" height="144"></div>
+        <figcaption><b>walk-b</b><span>走路 B</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-walk-b.png">PNG</a><a href="svg/robo-mascot-walk-b.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-jump.png" alt="小卜 跳跃" width="128" height="144"></div>
+        <figcaption><b>jump</b><span>跳跃</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-jump.png">PNG</a><a href="svg/robo-mascot-jump.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-sit.png" alt="小卜 坐下" width="128" height="144"></div>
+        <figcaption><b>sit</b><span>坐下</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-sit.png">PNG</a><a href="svg/robo-mascot-sit.svg">SVG</a></div>
+      </figure>
+      <figure class="card">
+        <div class="stage"><img src="png/robo-mascot-sleep.png" alt="小卜 睡觉" width="128" height="144"></div>
+        <figcaption><b>sleep</b><span>睡觉</span></figcaption>
+        <div class="links"><a href="png/robo-mascot-sleep.png">PNG</a><a href="svg/robo-mascot-sleep.svg">SVG</a></div>
+      </figure>
+</div>
+
+<h2>动作预览</h2>
+<div class="demos">
+  <div class="demo"><div class="box blink"><img src="png/robo-mascot-idle.png" alt=""><img src="png/robo-mascot-blink.png" alt=""></div><div class="cap">眨眼（待机）</div></div>
+  <div class="demo"><div class="box walk"><img src="png/robo-mascot-walk-a.png" alt=""><img src="png/robo-mascot-walk-b.png" alt=""></div><div class="cap">走路（两帧循环）</div></div>
+  <div class="demo"><div class="box jump"><img src="png/robo-mascot-jump.png" alt=""></div><div class="cap">跳跃（收腿）</div></div>
+  <div class="demo"><div class="box wave"><img src="png/robo-mascot-wave.png" alt=""></div><div class="cap">招手</div></div>
+</div>
+
+<h2>深色背景</h2>
+<div class="row-dark">
+  <figure><img src="png/robo-mascot-idle.png" alt=""><figcaption>idle</figcaption></figure>
+  <figure><img src="png/robo-mascot-happy.png" alt=""><figcaption>happy</figcaption></figure>
+  <figure><img src="png/robo-mascot-wave.png" alt=""><figcaption>wave</figcaption></figure>
+  <figure><img src="png/robo-mascot-sit.png" alt=""><figcaption>sit</figcaption></figure>
+  <figure><img src="png/robo-mascot-sleep.png" alt=""><figcaption>sleep</figcaption></figure>
+</div>
+
+<h2>用法</h2>
+<pre><span class="c">&lt;!-- 像素风必须关掉平滑；尺寸按整数倍缩放 --&gt;</span>
+&lt;img src="brand/mascot/png/robo-mascot-happy.png" width="128" height="144"
+     style="image-rendering:pixelated" alt="小卜"&gt;
+
+<span class="c">/* 面向左：水平翻转；落地可以做 squash */</span>
+.flip  { transform:scaleX(-1) }
+.squash{ transform:scale(1.08,.92); transform-origin:50% 100% }</pre>
+<p class="note">PNG 已按 16 倍放大（每格 16 px），显示时请用整数倍尺寸（64/96/128/192/256 宽）并加 <code>image-rendering:pixelated</code>，否则像素会被插值糊掉。</p>
+
+<footer>RoBo · 小卜 · 由 <code>robo-pixel-tour/mascot.js</code> 导出，与录屏中的吉祥物一致。</footer>
+</html>

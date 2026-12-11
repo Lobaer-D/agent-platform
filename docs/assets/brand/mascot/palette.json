@@ -1,0 +1,18 @@
+{
+  "name": "RoBo 小卜 (pixel radish)",
+  "grid": [
+    16,
+    18
+  ],
+  "pixel": "square",
+  "colors": {
+    "body": "#ff5c46",
+    "bodyDark": "#d9442f",
+    "outline": "#241a18",
+    "eye": "#241a18",
+    "leaf": "#74d18a",
+    "leafDark": "#3fa85f",
+    "cheek": "#ff9a88",
+    "highlight": "#ffb3a3"
+  }
+}
