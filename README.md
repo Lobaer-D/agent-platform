@@ -47,6 +47,15 @@ RoBo 是基于 AgentScope 2.0 的企业内部智能体平台骨架。
 - `user-web/public/brand/`：用户端图标与字标（SVG + 多尺寸 PNG）
 - `admin-web/public/brand/`：管理端图标与字标
 
+## 架构
+
+<img src="docs/assets/architecture/robo-architecture.png" alt="RoBo 平台架构" width="100%" />
+
+管理端与用户端经 nginx **同源反向代理**访问 FastAPI 后端；后端复用 AgentScope 2.0 运行时，读写 PostgreSQL / Redis / Qdrant，并按需接入 OpenSandbox 沙箱与外部模型服务。
+
+- 交互式 HTML 版本：[`docs/assets/architecture/robo-architecture.html`](docs/assets/architecture/robo-architecture.html)
+- 图中未展开的可选组件：Langfuse（OTel 链路追踪）、OpenSandbox 的具体容器编排
+
 ## 组成
 
 - `backend/`：FastAPI 主应用，复用 `agentscope.app.create_app()`，提供 JWT 认证、用户/分配/统计/审计 API
